@@ -1,0 +1,229 @@
+export type Role = 'ADMIN' | 'MANAGER' | 'EMPLOYEE';
+
+export type AuthSession = {
+  userId: string;
+  organizationId: string;
+  employeeId: string;
+  role: Role;
+  name: string;
+};
+
+export type Ref = { id: string; name: string };
+export type ManagerRef = { id: string; name: string; empCode: string };
+
+export type Me = {
+  session: AuthSession;
+  employee: {
+    id: string;
+    empCode: string;
+    firstName: string;
+    lastName: string;
+    email: string;
+    photoUrl: string | null;
+    department: Ref | null;
+    designation: Ref | null;
+    reportingManagerId: string | null;
+  } | null;
+};
+
+export type EmployeeSummary = {
+  id: string;
+  empCode: string;
+  firstName: string;
+  lastName: string;
+  email: string;
+  phone: string | null;
+  photoUrl: string | null;
+  joinDate: string;
+  status: 'ACTIVE' | 'INACTIVE';
+  department: Ref | null;
+  designation: Ref | null;
+  location: Ref | null;
+  reportingManagerId: string | null;
+};
+
+export type EmployeeDetail = Omit<EmployeeSummary, 'reportingManagerId'> & {
+  reportingManager: { id: string; firstName: string; lastName: string } | null;
+  hasLogin: boolean;
+};
+
+export type EmployeeList = {
+  items: EmployeeSummary[];
+  total: number;
+  page: number;
+  pageSize: number;
+};
+
+export type Location = {
+  id: string;
+  name: string;
+  latitude: number | null;
+  longitude: number | null;
+  radiusMeters: number;
+  isOffice: boolean;
+};
+
+export type Lookups = {
+  departments: Ref[];
+  designations: Ref[];
+  locations: Location[];
+  managers: ManagerRef[];
+};
+
+export type OrgNode = {
+  id: string;
+  name: string;
+  title: string | null;
+  photoUrl: string | null;
+  managerId: string | null;
+};
+
+export type DayStatus =
+  | 'PRESENT'
+  | 'ABSENT'
+  | 'LEAVE'
+  | 'HALF_DAY_LEAVE'
+  | 'HOLIDAY'
+  | 'WEEKEND'
+  | 'UPCOMING';
+
+export type WorkMode = 'OFFICE' | 'REMOTE' | 'HYBRID' | null;
+export type RequestStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELLED';
+
+export type AttendanceSession = {
+  id: string;
+  checkIn: string;
+  checkOut: string | null;
+  workMode: 'OFFICE' | 'REMOTE';
+  office: Ref | null;
+};
+
+export type AttendanceDay = {
+  date: string;
+  status: DayStatus;
+  checkIn: string | null;
+  checkOut: string | null;
+  workedMinutes: number;
+  regularized: boolean;
+  leaveType: string | null;
+  workMode: WorkMode;
+  remoteStatus: 'PENDING' | 'APPROVED' | 'REJECTED' | null;
+  openSince: string | null;
+  sessions: AttendanceSession[];
+};
+
+export type AttendanceMonth = {
+  employeeId: string;
+  month: string;
+  days: AttendanceDay[];
+  summary: {
+    present: number;
+    absent: number;
+    leave: number;
+    holidays: number;
+    workedMinutes: number;
+  };
+};
+
+export type AttendanceLog = {
+  id: string;
+  date: string;
+  checkIn: string | null;
+  checkOut: string | null;
+  workedMinutes: number;
+  workMode: WorkMode;
+  openSince: string | null;
+  sessions: AttendanceSession[];
+  remoteRequest: { id: string; status: 'PENDING' | 'APPROVED' | 'REJECTED' } | null;
+};
+
+export type LeaveType = {
+  id: string;
+  name: string;
+  code: string;
+  annualQuota: number;
+  paid: boolean;
+  carryForward: boolean;
+  allowHalfDay: boolean;
+  active: boolean;
+};
+
+export type LeaveBalance = {
+  leaveTypeId: string;
+  code: string;
+  name: string;
+  paid: boolean;
+  granted: number;
+  used: number;
+  pending: number;
+  available: number;
+};
+
+export type LeaveBalances = { employeeId: string; year: number; balances: LeaveBalance[] };
+
+export type LeaveRequest = {
+  id: string;
+  employee: { id: string; name: string; empCode: string };
+  leaveType: { id: string; name: string; code: string };
+  fromDate: string;
+  toDate: string;
+  dayPart: 'FULL' | 'FIRST_HALF' | 'SECOND_HALF';
+  days: number;
+  reason: string;
+  status: RequestStatus;
+  approver: { id: string; name: string } | null;
+  decisionNote: string | null;
+  decidedAt: string | null;
+  createdAt: string;
+};
+
+export type Regularization = {
+  id: string;
+  employee: { id: string; name: string; empCode: string };
+  date: string;
+  checkIn: string;
+  checkOut: string;
+  reason: string;
+  status: Exclude<RequestStatus, 'CANCELLED'>;
+  approver: { id: string; name: string } | null;
+  decisionNote: string | null;
+  decidedAt: string | null;
+  createdAt: string;
+};
+
+export type RemoteRequest = {
+  id: string;
+  employee: { id: string; name: string; empCode: string };
+  date: string;
+  checkIn: string;
+  checkOut: string;
+  workedMinutes: number;
+  latitude: number | null;
+  longitude: number | null;
+  status: Exclude<RequestStatus, 'CANCELLED'>;
+  approver: { id: string; name: string } | null;
+  decisionNote: string | null;
+  decidedAt: string | null;
+  createdAt: string;
+};
+
+export type AttendanceReport = {
+  month: string;
+  items: {
+    empCode: string;
+    name: string;
+    present: number;
+    absent: number;
+    leave: number;
+    holidays: number;
+    workedMinutes: number;
+  }[];
+};
+
+export type Holiday = {
+  id: string;
+  date: string;
+  name: string;
+  locationId: string | null;
+  location: Ref | null;
+};
