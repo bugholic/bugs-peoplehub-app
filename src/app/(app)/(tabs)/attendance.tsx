@@ -90,13 +90,42 @@ export default function AttendanceScreen() {
   ];
 
   async function decide(kind: 'regularizations' | 'remote-requests', id: string, approve: boolean) {
-    try {
-      await api(`/api/attendance/${kind}/${id}/${approve ? 'approve' : 'reject'}`, { method: 'POST', body: {} });
-      setSnack(approve ? 'Approved' : 'Rejected');
-      if (kind === 'regularizations') regularizations.reload();
-      else remote.reload();
-    } catch (err) {
-      setSnack(errorMessage(err));
+    const status = approve ? 'APPROVED' : 'REJECTED';
+    const path = `/api/attendance/${kind}/${id}/${approve ? 'approve' : 'reject'}`;
+    if (kind === 'regularizations') {
+      const snapshot = regularizations.data;
+      regularizations.mutate((current) =>
+        current
+          ? { ...current, items: current.items.map((item) => (item.id === id ? { ...item, status } : item)) }
+          : current,
+      );
+      try {
+        const updated = await api<Regularization>(path, { method: 'POST', body: {} });
+        regularizations.mutate((current) =>
+          current ? { ...current, items: current.items.map((item) => (item.id === id ? updated : item)) } : current,
+        );
+        setSnack(approve ? 'Approved' : 'Rejected');
+      } catch (err) {
+        regularizations.mutate(() => snapshot);
+        setSnack(errorMessage(err));
+      }
+    } else {
+      const snapshot = remote.data;
+      remote.mutate((current) =>
+        current
+          ? { ...current, items: current.items.map((item) => (item.id === id ? { ...item, status } : item)) }
+          : current,
+      );
+      try {
+        const updated = await api<RemoteRequest>(path, { method: 'POST', body: {} });
+        remote.mutate((current) =>
+          current ? { ...current, items: current.items.map((item) => (item.id === id ? updated : item)) } : current,
+        );
+        setSnack(approve ? 'Approved' : 'Rejected');
+      } catch (err) {
+        remote.mutate(() => snapshot);
+        setSnack(errorMessage(err));
+      }
     }
   }
 

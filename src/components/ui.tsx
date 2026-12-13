@@ -205,12 +205,11 @@ export function StatTile({
   tone?: 'brand' | 'green' | 'amber' | 'rose';
 }) {
   const colors = useAppColors();
-  const theme = useTheme();
   const map = {
     brand: { bg: colors.brandSoft, fg: colors.brandInk },
-    green: { bg: theme.dark ? '#0f3a34' : '#d7f5ef', fg: theme.dark ? '#9ce8d9' : '#0b4f48' },
-    amber: { bg: theme.dark ? '#3a2f14' : '#fdf1d6', fg: theme.dark ? '#f7d489' : '#5a4300' },
-    rose: { bg: theme.dark ? '#40202a' : '#ffe4ea', fg: theme.dark ? '#ffb3c4' : '#8a1538' },
+    green: { bg: colors.goodSoft, fg: colors.good },
+    amber: { bg: colors.warnSoft, fg: colors.warn },
+    rose: { bg: colors.badSoft, fg: colors.bad },
   } as const;
   const selected = map[tone ?? 'brand'];
 
@@ -231,23 +230,22 @@ export function StatTile({
 
 export function StatusPill({ status }: { status: string }) {
   const colors = useAppColors();
-  const theme = useTheme();
   const tones: Record<string, { bg: string; fg: string; label: string }> = {
-    PRESENT: { bg: theme.dark ? '#0f3a34' : '#d7f5ef', fg: theme.dark ? '#9ce8d9' : '#0b4f48', label: 'Present' },
-    APPROVED: { bg: theme.dark ? '#0f3a34' : '#d7f5ef', fg: theme.dark ? '#9ce8d9' : '#0b4f48', label: 'Approved' },
-    ABSENT: { bg: theme.dark ? '#40202a' : '#ffe4ea', fg: theme.dark ? '#ffb3c4' : '#8a1538', label: 'Absent' },
-    REJECTED: { bg: theme.dark ? '#40202a' : '#ffe4ea', fg: theme.dark ? '#ffb3c4' : '#8a1538', label: 'Rejected' },
-    PENDING: { bg: theme.dark ? '#3a2f14' : '#fdf1d6', fg: theme.dark ? '#f7d489' : '#5a4300', label: 'Pending' },
+    PRESENT: { bg: colors.goodSoft, fg: colors.good, label: 'Present' },
+    APPROVED: { bg: colors.goodSoft, fg: colors.good, label: 'Approved' },
+    ABSENT: { bg: colors.badSoft, fg: colors.bad, label: 'Absent' },
+    REJECTED: { bg: colors.badSoft, fg: colors.bad, label: 'Rejected' },
+    PENDING: { bg: colors.warnSoft, fg: colors.warn, label: 'Pending' },
     LEAVE: { bg: colors.brandSoft, fg: colors.brandInk, label: 'Leave' },
     HALF_DAY_LEAVE: { bg: colors.brandSoft, fg: colors.brandInk, label: 'Half day' },
-    HOLIDAY: { bg: theme.dark ? '#3a2f14' : '#fdf1d6', fg: theme.dark ? '#f7d489' : '#5a4300', label: 'Holiday' },
+    HOLIDAY: { bg: colors.brandSoft, fg: colors.brandInk, label: 'Holiday' },
     WEEKEND: { bg: colors.surface2, fg: colors.ink3, label: 'Weekend' },
     UPCOMING: { bg: colors.surface2, fg: colors.ink3, label: 'Upcoming' },
     CANCELLED: { bg: colors.surface2, fg: colors.ink3, label: 'Cancelled' },
-    OFFICE: { bg: theme.dark ? '#0f3a34' : '#d7f5ef', fg: theme.dark ? '#9ce8d9' : '#0b4f48', label: 'Office' },
+    OFFICE: { bg: colors.goodSoft, fg: colors.good, label: 'Office' },
     REMOTE: { bg: colors.brandSoft, fg: colors.brandInk, label: 'Remote' },
-    HYBRID: { bg: theme.dark ? '#3a2f14' : '#fdf1d6', fg: theme.dark ? '#f7d489' : '#5a4300', label: 'Hybrid' },
-    ACTIVE: { bg: theme.dark ? '#0f3a34' : '#d7f5ef', fg: theme.dark ? '#9ce8d9' : '#0b4f48', label: 'Active' },
+    HYBRID: { bg: colors.warnSoft, fg: colors.warn, label: 'Hybrid' },
+    ACTIVE: { bg: colors.goodSoft, fg: colors.good, label: 'Active' },
     INACTIVE: { bg: colors.surface2, fg: colors.ink3, label: 'Inactive' },
   };
   const tone = tones[status] ?? { bg: colors.surface2, fg: colors.ink2, label: status };

@@ -62,7 +62,8 @@ export default function EmployeeDetailScreen() {
   const params = useLocalSearchParams<{ id: string }>();
   const id = Array.isArray(params.id) ? params.id[0] : params.id;
   const api = useApi();
-  const { employeeId, isAdmin } = useMe();
+  // refreshMe: /api/me feeds the home screen (your manager, direct-report count, photo), so re-read it after a write here.
+  const { employeeId, isAdmin, refresh: refreshMe } = useMe();
 
   const employee = useAsync((signal) => api<EmployeeDetail>(`/api/employees/${id}`, { signal }), [api, id], {
     enabled: Boolean(id),
@@ -89,7 +90,7 @@ export default function EmployeeDetailScreen() {
     if (!form) return;
     setSaving(true);
     try {
-      await api(`/api/employees/${id}`, {
+      const updated = await api<EmployeeDetail>(`/api/employees/${id}`, {
         method: 'PATCH',
         body: {
           firstName: form.firstName.trim(),
@@ -106,7 +107,8 @@ export default function EmployeeDetailScreen() {
       });
       setEditing(false);
       setSnack('Profile updated');
-      employee.reload();
+      employee.mutate(() => updated);
+      refreshMe();
     } catch (err) {
       setSnack(errorMessage(err));
     } finally {
@@ -117,10 +119,14 @@ export default function EmployeeDetailScreen() {
   async function savePhone() {
     setSaving(true);
     try {
-      await api(`/api/employees/${id}`, { method: 'PATCH', body: { phone: phone.trim() || null } });
+      const updated = await api<EmployeeDetail>(`/api/employees/${id}`, {
+        method: 'PATCH',
+        body: { phone: phone.trim() || null },
+      });
       setPhoneOpen(false);
       setSnack('Phone updated');
-      employee.reload();
+      employee.mutate(() => updated);
+      if (isSelf) refreshMe();
     } catch (err) {
       setSnack(errorMessage(err));
     } finally {
@@ -155,9 +161,10 @@ export default function EmployeeDetailScreen() {
 
     setUploading(true);
     try {
-      await api(`/api/employees/${id}/photo`, { method: 'PUT', form: body });
+      const result = await api<{ photoUrl: string }>(`/api/employees/${id}/photo`, { method: 'PUT', form: body });
       setSnack('Photo updated');
-      employee.reload();
+      employee.mutate((current) => (current ? { ...current, photoUrl: result.photoUrl } : current));
+      if (isSelf) refreshMe();
     } catch (err) {
       setSnack(errorMessage(err));
     } finally {
@@ -171,11 +178,11 @@ export default function EmployeeDetailScreen() {
       {
         text: 'Deactivate',
         style: 'destructive',
-        onPress: async () => {
+         onPress: async () => {
           try {
-            await api(`/api/employees/${id}`, { method: 'DELETE' });
+            const updated = await api<EmployeeDetail>(`/api/employees/${id}`, { method: 'DELETE' });
             setSnack('Employee deactivated');
-            employee.reload();
+            employee.mutate(() => updated);
           } catch (err) {
             setSnack(errorMessage(err));
           }

@@ -5,6 +5,7 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { Icon, Snackbar, Text } from 'react-native-paper';
 
 import { Avatar } from '@/components/avatar';
+import { CalendarCard } from '@/components/calendar-card';
 import { PunchCard } from '@/components/punch-card';
 import { Card, ErrorState, Header, Loader, Row, Screen, SectionTitle, StatTile } from '@/components/ui';
 import { useApi } from '@/hooks/use-api';
@@ -12,7 +13,7 @@ import { useAsync } from '@/hooks/use-async';
 import { useMe } from '@/hooks/use-me';
 import { errorMessage } from '@/lib/api';
 import { currentMonth, formatDate, formatMinutes, greeting, todayIso, yearNow } from '@/lib/dates';
-import type { AttendanceLog, AttendanceMonth, Holiday, LeaveBalances } from '@/lib/types';
+import type { AttendanceLog, AttendanceMonth, CalendarFeed, Holiday, LeaveBalances, Me } from '@/lib/types';
 import { useAppColors, radius, spacing } from '@/theme';
 
 export default function HomeScreen() {
@@ -39,6 +40,10 @@ export default function HomeScreen() {
     { enabled: Boolean(employeeId) },
   );
 
+  const calendar = useAsync((signal) => api<CalendarFeed>('/api/calendar', { signal }), [api, employeeId], {
+    enabled: Boolean(employeeId),
+  });
+
   const [punching, setPunching] = useState(false);
   const [snack, setSnack] = useState<string | null>(null);
 
@@ -55,7 +60,38 @@ export default function HomeScreen() {
   );
 
   async function punch() {
+    const snapshot = attendance.data;
+    const nowIso = new Date().toISOString();
     setPunching(true);
+
+    if (snapshot) {
+      attendance.mutate((current) =>
+        current
+          ? {
+              ...current,
+              days: current.days.map((day) => {
+                if (day.date !== today) return day;
+                if (isOpen) {
+                  return {
+                    ...day,
+                    status: 'PRESENT',
+                    checkIn: day.checkIn ?? nowIso,
+                    checkOut: nowIso,
+                    openSince: null,
+                    workedMinutes:
+                      day.workedMinutes +
+                      (day.openSince
+                        ? Math.max(0, Math.round((Date.now() - new Date(day.openSince).getTime()) / 60000))
+                        : 0),
+                  };
+                }
+                return { ...day, status: 'PRESENT', checkIn: day.checkIn ?? nowIso, openSince: nowIso };
+              }),
+            }
+          : current,
+      );
+    }
+
     try {
       let body: { latitude: number; longitude: number; accuracy?: number } | undefined;
       try {
@@ -72,13 +108,37 @@ export default function HomeScreen() {
         body = undefined;
       }
 
-      await api<AttendanceLog>(isOpen ? '/api/attendance/check-out' : '/api/attendance/check-in', {
+      const log = await api<AttendanceLog>(isOpen ? '/api/attendance/check-out' : '/api/attendance/check-in', {
         method: 'POST',
         body,
       });
-      attendance.reload();
+
+      attendance.mutate((current) =>
+        current
+          ? {
+              ...current,
+              days: current.days.map((day) =>
+                day.date === today
+                  ? {
+                      ...day,
+                      status: 'PRESENT',
+                      checkIn: log.checkIn,
+                      checkOut: log.checkOut,
+                      workedMinutes: log.workedMinutes,
+                      workMode: log.workMode,
+                      openSince: log.openSince,
+                      sessions: log.sessions,
+                      remoteStatus: log.remoteRequest?.status ?? day.remoteStatus,
+                    }
+                  : day,
+              ),
+            }
+          : current,
+      );
+      if (!snapshot) attendance.reload();
       setSnack(isOpen ? 'Checked out. Have a good one.' : 'Checked in. Timer is running.');
     } catch (err) {
+      attendance.mutate(() => snapshot);
       setSnack(errorMessage(err));
     } finally {
       setPunching(false);
@@ -106,6 +166,7 @@ export default function HomeScreen() {
         attendance.refresh();
         balances.refresh();
         holidays.refresh();
+        calendar.refresh();
         refreshMe();
       }}
       bottomInset={120}
@@ -142,7 +203,27 @@ export default function HomeScreen() {
         </Card>
       ) : (
         <>
+          <ProfileSummary
+            employee={employee}
+            calendarOff={calendar.data?.status === 'declined'}
+            onShowCalendar={async () => {
+              try {
+                const next = await api<CalendarFeed>('/api/calendar/preference', { method: 'PUT', body: { enabled: true } });
+                calendar.mutate(() => next);
+              } catch (err) {
+                setSnack(errorMessage(err));
+              }
+            }}
+          />
+
           <PunchCard day={todayDay} busy={punching} onPunch={punch} />
+
+          {calendar.data && calendar.data.status !== 'declined' ? (
+            <>
+              <SectionTitle>Upcoming events</SectionTitle>
+              <CalendarCard calendar={calendar} />
+            </>
+          ) : null}
 
           <SectionTitle>Quick actions</SectionTitle>
           <Row gap={spacing.md}>
@@ -268,6 +349,65 @@ export default function HomeScreen() {
         {snack}
       </Snackbar>
     </Screen>
+  );
+}
+
+/** Basic info on the home screen: who you are and who you report to. */
+function ProfileSummary({
+  employee,
+  calendarOff,
+  onShowCalendar,
+}: {
+  employee: NonNullable<Me['employee']>;
+  calendarOff: boolean;
+  onShowCalendar: () => void;
+}) {
+  const colors = useAppColors();
+  const manager = employee.reportingManager ?? null;
+  return (
+    <Card style={{ marginBottom: spacing.lg }}>
+      <Text variant="labelSmall" style={{ color: colors.ink3 }}>
+        REPORTING MANAGER
+      </Text>
+      {manager ? (
+        <Row gap={spacing.md} style={{ marginTop: spacing.sm }}>
+          <Avatar name={manager.name} photoUrl={manager.photoUrl} size={36} onPress={() => router.push(`/employee/${manager.id}`)} />
+          <View style={{ flex: 1 }}>
+            <Text variant="bodyLarge" style={{ color: colors.ink }} numberOfLines={1}>
+              {manager.name}
+            </Text>
+            <Text variant="labelSmall" style={{ color: colors.ink3 }} numberOfLines={1}>
+              {manager.designation ?? manager.email}
+            </Text>
+          </View>
+        </Row>
+      ) : (
+        <Text variant="bodyMedium" style={{ color: colors.ink2, marginTop: 4 }}>
+          Not assigned
+        </Text>
+      )}
+      <View style={[styles.hairline, { backgroundColor: colors.line, marginLeft: 0, marginVertical: spacing.md }]} />
+      <Row gap={spacing.lg} style={{ flexWrap: 'wrap' }}>
+        <Text variant="labelMedium" style={{ color: colors.ink2 }}>
+          {employee.email}
+        </Text>
+        {employee.location ? (
+          <Text variant="labelMedium" style={{ color: colors.ink2 }}>
+            {employee.location.name}
+          </Text>
+        ) : null}
+        {employee.directReports ? (
+          <Text variant="labelMedium" style={{ color: colors.brandInk }} onPress={() => router.push('/org-chart')}>
+            {employee.directReports} direct {employee.directReports === 1 ? 'report' : 'reports'}
+          </Text>
+        ) : null}
+        {calendarOff ? (
+          <Text variant="labelMedium" style={{ color: colors.brandInk }} onPress={onShowCalendar}>
+            Show my calendar
+          </Text>
+        ) : null}
+      </Row>
+    </Card>
   );
 }
 

@@ -36,6 +36,29 @@ if (!env.ANDROID_HOME && !env.ANDROID_SDK_ROOT) {
   }
 }
 
+// Gradle needs a JDK: fall back to the one bundled with Android Studio.
+if (!env.JAVA_HOME) {
+  const jbr = isWindows
+    ? path.join(env.ProgramFiles || 'C:\\Program Files', 'Android', 'Android Studio', 'jbr')
+    : process.platform === 'darwin'
+      ? '/Applications/Android Studio.app/Contents/jbr/Contents/Home'
+      : path.join(os.homedir(), 'android-studio', 'jbr');
+  if (fs.existsSync(jbr)) env.JAVA_HOME = jbr;
+}
+
+// Release signing (see plugins/with-release-signing.js): unless already in the environment,
+// load ANDROID_KEYSTORE_* / ANDROID_KEY_* from ~/.peoplehub-signing/signing.properties.
+const signingFile = env.PEOPLEHUB_SIGNING_FILE || path.join(os.homedir(), '.peoplehub-signing', 'signing.properties');
+if (!env.ANDROID_KEYSTORE_PATH && fs.existsSync(signingFile)) {
+  for (const line of fs.readFileSync(signingFile, 'utf8').split(/\r?\n/)) {
+    const m = /^\s*([A-Z_]+)\s*=\s*(.*?)\s*$/.exec(line);
+    if (m && !line.trim().startsWith('#')) env[m[1]] = m[2];
+  }
+  console.log(`Release signing: ${signingFile}`);
+} else if (!env.ANDROID_KEYSTORE_PATH) {
+  console.warn(`No ${signingFile}: the APK will be signed with the DEBUG key`);
+}
+
 function run(command, args, cwd, { shell = false } = {}) {
   console.log(`\n> ${path.basename(command)} ${args.join(' ')}`);
   const cmd = shell && isWindows ? `"${command}"` : command;
@@ -58,7 +81,7 @@ function needsPrebuild() {
   if (!fs.existsSync(path.join(androidDir, 'gradlew'))) return 'android/ is missing';
   if (!fs.existsSync(stampFile)) return 'no prebuild stamp';
   const stamp = fs.statSync(stampFile).mtimeMs;
-  const inputs = ['app.json', 'package.json', 'assets'].map((p) => path.join(root, p));
+  const inputs = ['app.json', 'app.config.js', 'package.json', 'assets', 'plugins'].map((p) => path.join(root, p));
   const changed = inputs.find((p) => newestMtime(p) > stamp);
   return changed ? `${path.relative(root, changed)} changed` : null;
 }

@@ -1,4 +1,5 @@
-import { createContext, useContext, useMemo, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, type ReactNode } from 'react';
+import { AppState } from 'react-native';
 import { useAuth } from '@clerk/expo';
 
 import { useAsync } from '@/hooks/use-async';
@@ -25,6 +26,17 @@ export function MeProvider({ children }: { children: ReactNode }) {
   const api = useApi();
   const enabled = Boolean(isSignedIn && orgId);
   const state = useAsync((signal) => api<Me>('/api/me', { signal }), [api, orgId], { enabled });
+
+  // /api/me was only read on mount / org switch / pull-to-refresh, so changes made elsewhere (e.g. HR assigning
+  // your reporting manager on the web) stayed hidden until a restart. Re-read it whenever the app is foregrounded.
+  const { refresh } = state;
+  useEffect(() => {
+    if (!enabled) return;
+    const sub = AppState.addEventListener('change', (next) => {
+      if (next === 'active') refresh();
+    });
+    return () => sub.remove();
+  }, [enabled, refresh]);
 
   const value = useMemo<MeValue>(() => {
     const session = state.data?.session ?? null;

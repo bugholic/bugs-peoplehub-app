@@ -8,13 +8,14 @@ import { Card, Divider, EmptyState, ErrorState, Loader, Row, Screen, StackHeader
 import { useApi } from '@/hooks/use-api';
 import { useAsync } from '@/hooks/use-async';
 import { useMe } from '@/hooks/use-me';
-import type { OrgNode } from '@/lib/types';
+import type { OrgChart, OrgNode } from '@/lib/types';
 import { useAppColors, spacing } from '@/theme';
 
 export default function OrgChartScreen() {
   const { employeeId } = useMe();
+  const colors = useAppColors();
   const api = useApi();
-  const chart = useAsync((signal) => api<{ nodes: OrgNode[] }>('/api/org-chart', { signal }), [api, employeeId]);
+  const chart = useAsync((signal) => api<OrgChart>('/api/org-chart', { signal }), [api, employeeId]);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
 
   const { roots, childrenOf } = useMemo(() => {
@@ -51,6 +52,11 @@ export default function OrgChartScreen() {
   return (
     <Screen scroll bottomInset={spacing.xxxl}>
       <StackHeader title="Org chart" />
+      {chart.data?.scope === 'team' ? (
+        <Text variant="bodySmall" style={{ color: colors.ink3, marginBottom: spacing.md }}>
+          Your reporting manager and the people who report directly to you.
+        </Text>
+      ) : null}
 
       {chart.loading && !chart.data ? <Loader label="Drawing the chart…" /> : null}
       {chart.error ? <ErrorState error={chart.error} onRetry={chart.reload} /> : null}

@@ -1,4 +1,4 @@
-import { LinearGradient } from 'expo-linear-gradient';
+import { StatusBar } from 'expo-status-bar';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from 'react-native-paper';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -21,13 +21,8 @@ export function AuthScaffold({
 
   return (
     <View style={[styles.root, { backgroundColor: colors.night }]}>
-      <LinearGradient
-        colors={['#000000', '#000000', '#14123a']}
-        locations={[0, 0.35, 1]}
-        start={{ x: 0.5, y: 0 }}
-        end={{ x: 0.5, y: 1 }}
-        style={StyleSheet.absoluteFill}
-      />
+      {/* The logo artwork is drawn on black, so this screen stays dark in both themes. */}
+      <StatusBar style="light" />
       <SafeAreaView style={styles.safe} edges={['top', 'bottom', 'left', 'right']}>
         <ScrollView
           contentContainerStyle={styles.scroll}
@@ -71,7 +66,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   hero: { alignItems: 'center', marginBottom: spacing.xxl },
-  tagline: { color: '#c9c6f5', marginTop: spacing.xs, textAlign: 'center' },
+  tagline: { color: '#cfc6ad', marginTop: spacing.xs, textAlign: 'center' },
   card: {
     borderRadius: radius.xl,
     padding: spacing.xl,

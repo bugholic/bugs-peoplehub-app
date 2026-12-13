@@ -64,13 +64,22 @@ export default function LeaveScreen() {
   ];
 
   async function cancel(request: LeaveRequest) {
+    const snapshot = mine.data;
     setBusyId(request.id);
+    mine.mutate((current) =>
+      current
+        ? { ...current, items: current.items.map((item) => (item.id === request.id ? { ...item, status: 'CANCELLED' } : item)) }
+        : current,
+    );
     try {
-      await api(`/api/leave/requests/${request.id}/cancel`, { method: 'POST' });
-      setSnack('Leave request cancelled');
-      mine.reload();
+      const updated = await api<LeaveRequest>(`/api/leave/requests/${request.id}/cancel`, { method: 'POST' });
+      mine.mutate((current) =>
+        current ? { ...current, items: current.items.map((item) => (item.id === request.id ? updated : item)) } : current,
+      );
       balances.reload();
+      setSnack('Leave request cancelled');
     } catch (err) {
+      mine.mutate(() => snapshot);
       setSnack(errorMessage(err));
     } finally {
       setBusyId(null);
@@ -78,15 +87,19 @@ export default function LeaveScreen() {
   }
 
   async function decide(request: LeaveRequest, approve: boolean) {
+    const snapshot = approvals.data;
     setBusyId(request.id);
+    approvals.mutate((current) =>
+      current ? { ...current, items: current.items.filter((item) => item.id !== request.id) } : current,
+    );
     try {
-      await api(`/api/leave/requests/${request.id}/${approve ? 'approve' : 'reject'}`, {
+      await api<LeaveRequest>(`/api/leave/requests/${request.id}/${approve ? 'approve' : 'reject'}`, {
         method: 'POST',
         body: {},
       });
       setSnack(approve ? 'Leave approved' : 'Leave rejected');
-      approvals.reload();
     } catch (err) {
+      approvals.mutate(() => snapshot);
       setSnack(errorMessage(err));
     } finally {
       setBusyId(null);

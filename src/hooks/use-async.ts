@@ -7,6 +7,8 @@ export type AsyncState<T> = {
   refreshing: boolean;
   reload: () => void;
   refresh: () => void;
+  /** Patch the cached value locally (optimistic updates) without a network round trip. */
+  mutate: (updater: (current: T | null) => T | null) => void;
 };
 
 export function useAsync<T>(
@@ -69,16 +71,25 @@ export function useAsync<T>(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enabled, run, ...deps]);
 
+  // Stable identities, so callers can list them as effect deps (e.g. MeProvider's AppState listener).
+  const reload = useCallback(() => {
+    run('load');
+  }, [run]);
+  const refresh = useCallback(() => {
+    run('refresh');
+  }, [run]);
+
+  const mutate = useCallback((updater: (current: T | null) => T | null) => {
+    setData((current) => updater(current));
+  }, []);
+
   return {
     data: enabled ? data : null,
     error: enabled ? error : null,
     loading: enabled ? loading : false,
     refreshing: enabled ? refreshing : false,
-    reload: () => {
-      run('load');
-    },
-    refresh: () => {
-      run('refresh');
-    },
+    reload,
+    refresh,
+    mutate,
   };
 }

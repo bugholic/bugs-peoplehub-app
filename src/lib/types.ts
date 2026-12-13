@@ -20,10 +20,49 @@ export type Me = {
     lastName: string;
     email: string;
     photoUrl: string | null;
+    phone?: string | null;
+    joinDate?: string;
     department: Ref | null;
     designation: Ref | null;
+    location?: Ref | null;
     reportingManagerId: string | null;
+    /** Your own reporting manager (always visible to you). */
+    reportingManager?: {
+      id: string;
+      name: string;
+      email: string;
+      photoUrl: string | null;
+      designation: string | null;
+    } | null;
+    directReports?: number;
   } | null;
+};
+
+/**
+ * GET /api/org-chart. `team` = L1 view: you, your reporting manager and your direct
+ * reports only (no skip levels); `organization` = HR/admin full chart.
+ */
+export type OrgChart = { scope: 'organization' | 'team'; nodes: OrgNode[] };
+
+/** GET /api/calendar, PUT /api/calendar/preference (mirrors peoplehub/src/lib/calendar-shared.ts). */
+export type CalendarStatus = 'not_asked' | 'declined' | 'needs_permission' | 'connected' | 'error';
+export type CalendarEvent = {
+  id: string;
+  title: string;
+  start: string;
+  end: string;
+  allDay: boolean;
+  location: string | null;
+  meetingUrl: string | null;
+  htmlLink: string | null;
+};
+export type CalendarFeed = {
+  status: CalendarStatus;
+  provider: 'google';
+  events: CalendarEvent[];
+  accountEmail: string | null;
+  scope: string;
+  message?: string;
 };
 
 export type EmployeeSummary = {
