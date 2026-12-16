@@ -1,7 +1,6 @@
 import { useOrganization } from '@clerk/expo';
-import * as Location from 'expo-location';
 import { router } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { Button, Icon, Text } from 'react-native-paper';
 
@@ -13,10 +12,11 @@ import { Card, ErrorState, Loader, Row, Screen, SectionTitle, StatTile } from '@
 import { useApi } from '@/hooks/use-api';
 import { useAsync } from '@/hooks/use-async';
 import { useMe } from '@/hooks/use-me';
+import { usePunchSync } from '@/hooks/use-punch-sync';
 import { errorMessage } from '@/lib/api';
+import { applyPendingPunches } from '@/lib/punch-overlay';
 import { currentMonth, formatDate, formatMinutes, formatTime, greeting, todayIso, yearNow } from '@/lib/dates';
 import type {
-  AttendanceLog,
   AttendanceMonth,
   CalendarFeed,
   DepartmentStatus,
@@ -66,9 +66,50 @@ export default function HomeScreen() {
 
   const [punching, setPunching] = useState(false);
   const toast = useToast();
+  const sync = usePunchSync();
 
-  const todayDay = attendance.data?.days.find((day) => day.date === today) ?? null;
+  // The server's view of today with punches still queued on this phone applied, so the timer and button are
+  // right offline and after a restart.
+  const serverToday = attendance.data?.days.find((day) => day.date === today) ?? null;
+  const todayDay = useMemo(() => applyPendingPunches(serverToday, sync.pending), [serverToday, sync.pending]);
   const isOpen = Boolean(todayDay?.openSince);
+
+  // A queued punch reached the server: fold its result into the month in the same tick the outbox row disappears.
+  const { mutate: mutateAttendance, refresh: refreshAttendance } = attendance;
+  const { reload: reloadDepartment } = department;
+  const { reload: reloadReports } = reports;
+  const { subscribe } = sync;
+  useEffect(
+    () =>
+      subscribe((log) => {
+        mutateAttendance((current) =>
+          current
+            ? {
+                ...current,
+                days: current.days.map((day) =>
+                  day.date === log.date
+                    ? {
+                        ...day,
+                        status: 'PRESENT',
+                        checkIn: log.checkIn,
+                        checkOut: log.checkOut,
+                        workedMinutes: log.workedMinutes,
+                        workMode: log.workMode,
+                        openSince: log.openSince,
+                        sessions: log.sessions,
+                        remoteStatus: log.remoteRequest?.status ?? day.remoteStatus,
+                      }
+                    : day,
+                ),
+              }
+            : current,
+        );
+        refreshAttendance();
+        reloadDepartment();
+        reloadReports();
+      }),
+    [subscribe, mutateAttendance, refreshAttendance, reloadDepartment, reloadReports],
+  );
 
   const upcoming = useMemo(
     () =>
@@ -91,87 +132,20 @@ export default function HomeScreen() {
   }, [reports.data, department.data]);
 
   async function punch() {
-    const snapshot = attendance.data;
-    const nowIso = new Date().toISOString();
     setPunching(true);
-
-    if (snapshot) {
-      attendance.mutate((current) =>
-        current
-          ? {
-              ...current,
-              days: current.days.map((day) => {
-                if (day.date !== today) return day;
-                if (isOpen) {
-                  return {
-                    ...day,
-                    status: 'PRESENT',
-                    checkIn: day.checkIn ?? nowIso,
-                    checkOut: nowIso,
-                    openSince: null,
-                    workedMinutes:
-                      day.workedMinutes +
-                      (day.openSince
-                        ? Math.max(0, Math.round((Date.now() - new Date(day.openSince).getTime()) / 60000))
-                        : 0),
-                  };
-                }
-                return { ...day, status: 'PRESENT', checkIn: day.checkIn ?? nowIso, openSince: nowIso };
-              }),
-            }
-          : current,
-      );
-    }
-
     try {
-      let body: { latitude: number; longitude: number; accuracy?: number } | undefined;
-      try {
-        const permission = await Location.requestForegroundPermissionsAsync();
-        if (permission.status === 'granted') {
-          const position = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
-          body = {
-            latitude: position.coords.latitude,
-            longitude: position.coords.longitude,
-            accuracy: position.coords.accuracy ?? undefined,
-          };
-        }
-      } catch {
-        body = undefined;
+      const wasOpen = isOpen;
+      const outcome = await sync.punch(wasOpen ? 'check-out' : 'check-in');
+      if (outcome.status === 'failed') {
+        toast.error(outcome.error);
+      } else if (outcome.status === 'queued') {
+        toast.info(
+          wasOpen ? 'Check-out saved on this phone. It will sync when you are back online.' : 'Check-in saved on this phone. It will sync when you are back online.',
+        );
+      } else {
+        toast.success(wasOpen ? 'Checked out. Have a good one.' : 'Checked in. Timer is running.');
       }
-
-      const log = await api<AttendanceLog>(isOpen ? '/api/attendance/check-out' : '/api/attendance/check-in', {
-        method: 'POST',
-        body,
-      });
-
-      attendance.mutate((current) =>
-        current
-          ? {
-              ...current,
-              days: current.days.map((day) =>
-                day.date === today
-                  ? {
-                      ...day,
-                      status: 'PRESENT',
-                      checkIn: log.checkIn,
-                      checkOut: log.checkOut,
-                      workedMinutes: log.workedMinutes,
-                      workMode: log.workMode,
-                      openSince: log.openSince,
-                      sessions: log.sessions,
-                      remoteStatus: log.remoteRequest?.status ?? day.remoteStatus,
-                    }
-                  : day,
-              ),
-            }
-          : current,
-      );
-      if (!snapshot) attendance.reload();
-      department.reload();
-      reports.reload();
-      toast.success(isOpen ? 'Checked out. Have a good one.' : 'Checked in. Timer is running.');
     } catch (err) {
-      attendance.mutate(() => snapshot);
       toast.error(errorMessage(err));
     } finally {
       setPunching(false);
@@ -258,7 +232,16 @@ export default function HomeScreen() {
         </Card>
       ) : (
         <>
-          <PunchCard day={todayDay} shift={shift} busy={punching} onPunch={punch} />
+          <PunchCard
+            day={todayDay}
+            shift={shift}
+            busy={punching}
+            onPunch={punch}
+            pendingCount={sync.pending.length}
+            failed={sync.failed}
+            onSyncNow={sync.syncNow}
+            onDismissFailed={sync.dismissFailed}
+          />
 
           <SectionTitle>Quick actions</SectionTitle>
           <Row gap={spacing.md}>
