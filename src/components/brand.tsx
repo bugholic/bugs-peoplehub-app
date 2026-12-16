@@ -4,12 +4,12 @@ import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 const brandLogo = require('../../assets/images/brand-logo.png');
 const bugholicLogo = require('../../assets/images/bugholic.png');
 
-/** Main PeoplesHub logo. Drawn on black, so place it on a black/very dark surface. */
+/** Main PeoplesHub logo. White artwork on transparent, so place it on a black/very dark surface. */
 export function BrandLogo({ width = 260 }: { width?: number }) {
   return (
     <Image
       source={brandLogo}
-      style={{ width, aspectRatio: 1260 / 820 }}
+      style={{ width, aspectRatio: 960 / 582 }}
       contentFit="contain"
       accessibilityLabel="PeoplesHub"
     />

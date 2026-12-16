@@ -60,7 +60,10 @@ export default function RootLayout() {
 }
 
 function RootNavigator({ fontsLoaded, dark }: { fontsLoaded: boolean; dark: boolean }) {
-  const { isLoaded, isSignedIn, orgId } = useAuth();
+  // A freshly created session can be `pending` (a session task such as choose-organization is
+  // outstanding). Clerk reports pending sessions as signed out by default, which kept the user on
+  // <SignIn/> with "already signed in" on retry. Treat them as signed in so they reach select-org.
+  const { isLoaded, isSignedIn, orgId } = useAuth({ treatPendingAsSignedOut: false });
   const ready = fontsLoaded && isLoaded;
 
   useEffect(() => {
