@@ -64,7 +64,7 @@ export function AppTabBar({ state, emitter, navigateToTab, insets }: BottomTabBa
               variant="labelSmall"
               numberOfLines={1}
               allowFontScaling={false}
-              style={[styles.label, { color: tint, fontFamily: focused ? 'HankenGrotesk_600SemiBold' : undefined }]}
+              style={[styles.label, { color: tint, fontFamily: focused ? 'GoogleSans_600SemiBold' : undefined }]}
             >
               {title}
             </Text>

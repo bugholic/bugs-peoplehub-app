@@ -1,7 +1,7 @@
 import * as ImagePicker from 'expo-image-picker';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { Button, Snackbar, Switch, Text } from 'react-native-paper';
+import { Button, Switch, Text } from 'react-native-paper';
 
 import { BannerImage } from '@/components/hero';
 import {
@@ -21,6 +21,7 @@ import { useAsync } from '@/hooks/use-async';
 import { useMe } from '@/hooks/use-me';
 import { errorMessage } from '@/lib/api';
 import { useAppColors, radius, spacing } from '@/theme';
+import { useToast } from '@/components/toast';
 
 type OrgSettings = {
   name: string;
@@ -39,7 +40,7 @@ export default function OrganizationSettingsScreen() {
   // Edits are layered over the fetched settings, so the form has no setState-in-effect sync.
   const [draft, setDraft] = useState<Partial<OrgSettings>>({});
   const [busy, setBusy] = useState<string | null>(null);
-  const [snack, setSnack] = useState<string | null>(null);
+  const toast = useToast();
 
   const data = settings.data;
   const name = draft.name ?? data?.name ?? '';
@@ -51,7 +52,7 @@ export default function OrganizationSettingsScreen() {
   async function pickBanner() {
     const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!permission.granted) {
-      setSnack('Photo library permission is needed to change the banner.');
+      toast.info('Photo library permission is needed to change the banner.');
       return;
     }
     const result = await ImagePicker.launchImageLibraryAsync({
@@ -78,9 +79,9 @@ export default function OrganizationSettingsScreen() {
       const res = await api<{ bannerUrl: string }>('/api/organization/banner', { method: 'PUT', form: body });
       setDraft((current) => ({ ...current, bannerUrl: res.bannerUrl }));
       refreshMe();
-      setSnack('Banner updated');
+      toast.success('Banner updated');
     } catch (err) {
-      setSnack(errorMessage(err));
+      toast.error(errorMessage(err));
     } finally {
       setBusy(null);
     }
@@ -92,9 +93,9 @@ export default function OrganizationSettingsScreen() {
       await api('/api/organization/banner', { method: 'DELETE' });
       setDraft((current) => ({ ...current, bannerUrl: null }));
       refreshMe();
-      setSnack('Banner removed');
+      toast.success('Banner removed');
     } catch (err) {
-      setSnack(errorMessage(err));
+      toast.error(errorMessage(err));
     } finally {
       setBusy(null);
     }
@@ -102,7 +103,7 @@ export default function OrganizationSettingsScreen() {
 
   async function saveName() {
     if (name.trim().length < 2) {
-      setSnack('Enter at least 2 characters.');
+      toast.info('Enter at least 2 characters.');
       return;
     }
     setBusy('name');
@@ -112,9 +113,9 @@ export default function OrganizationSettingsScreen() {
         body: { name: name.trim() },
       });
       setDraft((current) => ({ ...current, name: res.name }));
-      setSnack('Company name updated');
+      toast.success('Company name updated');
     } catch (err) {
-      setSnack(errorMessage(err));
+      toast.error(errorMessage(err));
     } finally {
       setBusy(null);
     }
@@ -125,9 +126,9 @@ export default function OrganizationSettingsScreen() {
     try {
       const res = await api<OrgSettings>('/api/organization', { method: 'PATCH', body });
       setDraft((current) => ({ ...current, ...res }));
-      setSnack(message);
+      toast.success(message);
     } catch (err) {
-      setSnack(errorMessage(err));
+      toast.error(errorMessage(err));
     } finally {
       setBusy(null);
     }
@@ -252,9 +253,6 @@ export default function OrganizationSettingsScreen() {
         </>
       ) : null}
 
-      <Snackbar visible={Boolean(snack)} onDismiss={() => setSnack(null)} duration={4000}>
-        {snack}
-      </Snackbar>
     </Screen>
   );
 }

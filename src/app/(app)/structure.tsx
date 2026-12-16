@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Alert, StyleSheet, View } from 'react-native';
-import { Button, Dialog, IconButton, Portal, Snackbar, Text } from 'react-native-paper';
+import { Button, Dialog, IconButton, Portal, Text } from 'react-native-paper';
 
 import {
   Card,
@@ -19,6 +19,7 @@ import { useAsync } from '@/hooks/use-async';
 import { useMe } from '@/hooks/use-me';
 import { errorMessage } from '@/lib/api';
 import { useAppColors, radius, spacing } from '@/theme';
+import { useToast } from '@/components/toast';
 
 type Ref = { id: string; name: string };
 
@@ -30,7 +31,7 @@ export default function StructureScreen() {
   const [addOpen, setAddOpen] = useState(false);
   const [name, setName] = useState('');
   const [saving, setSaving] = useState(false);
-  const [snack, setSnack] = useState<string | null>(null);
+  const toast = useToast();
 
   const departments = useAsync((signal) => api<{ items: Ref[] }>('/api/departments', { signal }), [api], {
     enabled: isAdmin,
@@ -48,10 +49,10 @@ export default function StructureScreen() {
       await api(`/api/${kind}`, { method: 'POST', body: { name: name.trim() } });
       setName('');
       setAddOpen(false);
-      setSnack('Added');
+      toast.success('Added');
       active.reload();
     } catch (err) {
-      setSnack(errorMessage(err));
+      toast.error(errorMessage(err));
     } finally {
       setSaving(false);
     }
@@ -66,10 +67,10 @@ export default function StructureScreen() {
         onPress: async () => {
           try {
             await api(`/api/${kind}/${item.id}`, { method: 'DELETE' });
-            setSnack('Deleted');
+            toast.success('Deleted');
             active.reload();
           } catch (err) {
-            setSnack(errorMessage(err));
+            toast.error(errorMessage(err));
           }
         },
       },
@@ -144,9 +145,6 @@ export default function StructureScreen() {
         </Dialog>
       </Portal>
 
-      <Snackbar visible={Boolean(snack)} onDismiss={() => setSnack(null)} duration={3500}>
-        {snack}
-      </Snackbar>
     </Screen>
   );
 }

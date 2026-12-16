@@ -1,14 +1,11 @@
 import { ClerkProvider, useAuth } from '@clerk/expo';
 import { tokenCache } from '@clerk/expo/token-cache';
 import {
-  BricolageGrotesque_600SemiBold,
-  BricolageGrotesque_700Bold,
-} from '@expo-google-fonts/bricolage-grotesque';
-import {
-  HankenGrotesk_400Regular,
-  HankenGrotesk_500Medium,
-  HankenGrotesk_600SemiBold,
-} from '@expo-google-fonts/hanken-grotesk';
+  GoogleSans_400Regular,
+  GoogleSans_500Medium,
+  GoogleSans_600SemiBold,
+  GoogleSans_700Bold,
+} from '@expo-google-fonts/google-sans';
 import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
@@ -17,6 +14,7 @@ import { useEffect } from 'react';
 import { StyleSheet, Text, View, useColorScheme } from 'react-native';
 import { PaperProvider } from 'react-native-paper';
 
+import { ToastProvider } from '@/components/toast';
 import { darkTheme, lightTheme, palette } from '@/theme';
 
 SplashScreen.preventAutoHideAsync().catch(() => undefined);
@@ -30,11 +28,10 @@ export default function RootLayout() {
   const scheme = useColorScheme();
   const dark = scheme === 'dark';
   const [fontsLoaded] = useFonts({
-    HankenGrotesk_400Regular,
-    HankenGrotesk_500Medium,
-    HankenGrotesk_600SemiBold,
-    BricolageGrotesque_600SemiBold,
-    BricolageGrotesque_700Bold,
+    GoogleSans_400Regular,
+    GoogleSans_500Medium,
+    GoogleSans_600SemiBold,
+    GoogleSans_700Bold,
   });
 
   if (!publishableKey) {
@@ -53,7 +50,9 @@ export default function RootLayout() {
     <ClerkProvider publishableKey={publishableKey} proxyUrl={proxyUrl} tokenCache={tokenCache}>
       <PaperProvider theme={dark ? darkTheme : lightTheme}>
         <StatusBar style={dark ? 'light' : 'dark'} />
-        <RootNavigator fontsLoaded={fontsLoaded} dark={dark} />
+        <ToastProvider>
+          <RootNavigator fontsLoaded={fontsLoaded} dark={dark} />
+        </ToastProvider>
       </PaperProvider>
     </ClerkProvider>
   );
@@ -96,6 +95,6 @@ function RootNavigator({ fontsLoaded, dark }: { fontsLoaded: boolean; dark: bool
 
 const styles = StyleSheet.create({
   missing: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 32, gap: 8 },
-  missingTitle: { fontFamily: 'BricolageGrotesque_700Bold', fontSize: 22, color: palette.light.ink },
+  missingTitle: { fontFamily: 'GoogleSans_700Bold', fontSize: 22, color: palette.light.ink },
   missingBody: { fontSize: 14, color: palette.light.ink2, textAlign: 'center' },
 });

@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
-import { Button, Snackbar } from 'react-native-paper';
+import { Button } from 'react-native-paper';
 
 import { DateField } from '@/components/date-field';
 import {
@@ -22,6 +22,7 @@ import { errorMessage } from '@/lib/api';
 import { todayIso } from '@/lib/dates';
 import type { EmployeeSummary, Lookups } from '@/lib/types';
 import { radius, spacing } from '@/theme';
+import { useToast } from '@/components/toast';
 
 export default function NewEmployeeScreen() {
   const api = useApi();
@@ -37,15 +38,14 @@ export default function NewEmployeeScreen() {
   const [locationId, setLocationId] = useState<string | null>(null);
   const [managerId, setManagerId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const toast = useToast();
 
   async function submit() {
     if (!firstName.trim() || !lastName.trim() || !email.trim()) {
-      setError('First name, last name and email are required.');
+      toast.error('First name, last name and email are required.');
       return;
     }
     setSaving(true);
-    setError(null);
     try {
       await api<EmployeeSummary>('/api/employees', {
         method: 'POST',
@@ -63,7 +63,7 @@ export default function NewEmployeeScreen() {
       });
       router.back();
     } catch (err) {
-      setError(errorMessage(err));
+      toast.error(errorMessage(err));
     } finally {
       setSaving(false);
     }
@@ -142,9 +142,6 @@ export default function NewEmployeeScreen() {
         </Button>
       </View>
 
-      <Snackbar visible={Boolean(error)} onDismiss={() => setError(null)} duration={5000}>
-        {error ?? ''}
-      </Snackbar>
     </Screen>
   );
 }

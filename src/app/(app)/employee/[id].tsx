@@ -2,7 +2,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Alert, View } from 'react-native';
-import { Button, Dialog, Portal, Snackbar, Text } from 'react-native-paper';
+import { Button, Dialog, Portal, Text } from 'react-native-paper';
 
 import { Avatar } from '@/components/avatar';
 import { DateField } from '@/components/date-field';
@@ -28,6 +28,7 @@ import { errorMessage } from '@/lib/api';
 import { formatDate, todayIso } from '@/lib/dates';
 import type { EmployeeDetail, Lookups } from '@/lib/types';
 import { useAppColors, radius, spacing } from '@/theme';
+import { useToast } from '@/components/toast';
 
 type Form = {
   firstName: string;
@@ -78,7 +79,7 @@ export default function EmployeeDetailScreen() {
   const [uploading, setUploading] = useState(false);
   const [phoneOpen, setPhoneOpen] = useState(false);
   const [phone, setPhone] = useState('');
-  const [snack, setSnack] = useState<string | null>(null);
+  const toast = useToast();
 
   const isSelf = Boolean(id && id === employeeId);
 
@@ -106,11 +107,11 @@ export default function EmployeeDetailScreen() {
         },
       });
       setEditing(false);
-      setSnack('Profile updated');
+      toast.success('Profile updated');
       employee.mutate(() => updated);
       refreshMe();
     } catch (err) {
-      setSnack(errorMessage(err));
+      toast.error(errorMessage(err));
     } finally {
       setSaving(false);
     }
@@ -124,11 +125,11 @@ export default function EmployeeDetailScreen() {
         body: { phone: phone.trim() || null },
       });
       setPhoneOpen(false);
-      setSnack('Phone updated');
+      toast.success('Phone updated');
       employee.mutate(() => updated);
       if (isSelf) refreshMe();
     } catch (err) {
-      setSnack(errorMessage(err));
+      toast.error(errorMessage(err));
     } finally {
       setSaving(false);
     }
@@ -137,7 +138,7 @@ export default function EmployeeDetailScreen() {
   async function changePhoto() {
     const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!permission.granted) {
-      setSnack('Photo library permission is needed to change the picture.');
+      toast.info('Photo library permission is needed to change the picture.');
       return;
     }
     const result = await ImagePicker.launchImageLibraryAsync({
@@ -162,11 +163,11 @@ export default function EmployeeDetailScreen() {
     setUploading(true);
     try {
       const result = await api<{ photoUrl: string }>(`/api/employees/${id}/photo`, { method: 'PUT', form: body });
-      setSnack('Photo updated');
+      toast.success('Photo updated');
       employee.mutate((current) => (current ? { ...current, photoUrl: result.photoUrl } : current));
       if (isSelf) refreshMe();
     } catch (err) {
-      setSnack(errorMessage(err));
+      toast.error(errorMessage(err));
     } finally {
       setUploading(false);
     }
@@ -181,10 +182,10 @@ export default function EmployeeDetailScreen() {
          onPress: async () => {
           try {
             const updated = await api<EmployeeDetail>(`/api/employees/${id}`, { method: 'DELETE' });
-            setSnack('Employee deactivated');
+            toast.success('Employee deactivated');
             employee.mutate(() => updated);
           } catch (err) {
-            setSnack(errorMessage(err));
+            toast.error(errorMessage(err));
           }
         },
       },
@@ -396,9 +397,6 @@ export default function EmployeeDetailScreen() {
         </Dialog>
       </Portal>
 
-      <Snackbar visible={Boolean(snack)} onDismiss={() => setSnack(null)} duration={3500}>
-        {snack}
-      </Snackbar>
     </Screen>
   );
 }

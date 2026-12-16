@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Share, StyleSheet, View } from 'react-native';
-import { Button, Dialog, Portal, Snackbar, Text } from 'react-native-paper';
+import { Button, Dialog, Portal, Text } from 'react-native-paper';
 
 import { MonthSwitcher } from '@/components/month-switcher';
 import {
@@ -41,6 +41,7 @@ import type {
   RemoteRequest,
 } from '@/lib/types';
 import { useAppColors, radius, spacing } from '@/theme';
+import { useToast } from '@/components/toast';
 
 type Tab = 'mine' | 'regularize' | 'remote' | 'report';
 
@@ -55,7 +56,7 @@ export default function AttendanceScreen() {
   const [regScope, setRegScope] = useState<'mine' | 'team'>('mine');
   const [remoteScope, setRemoteScope] = useState<'mine' | 'all'>('mine');
   const [selected, setSelected] = useState<AttendanceDay | null>(null);
-  const [snack, setSnack] = useState<string | null>(null);
+  const toast = useToast();
   const [sharing, setSharing] = useState(false);
 
   const attendance = useAsync(
@@ -104,10 +105,10 @@ export default function AttendanceScreen() {
         regularizations.mutate((current) =>
           current ? { ...current, items: current.items.map((item) => (item.id === id ? updated : item)) } : current,
         );
-        setSnack(approve ? 'Approved' : 'Rejected');
+        toast.success(approve ? 'Approved' : 'Rejected');
       } catch (err) {
         regularizations.mutate(() => snapshot);
-        setSnack(errorMessage(err));
+        toast.error(errorMessage(err));
       }
     } else {
       const snapshot = remote.data;
@@ -121,10 +122,10 @@ export default function AttendanceScreen() {
         remote.mutate((current) =>
           current ? { ...current, items: current.items.map((item) => (item.id === id ? updated : item)) } : current,
         );
-        setSnack(approve ? 'Approved' : 'Rejected');
+        toast.success(approve ? 'Approved' : 'Rejected');
       } catch (err) {
         remote.mutate(() => snapshot);
-        setSnack(errorMessage(err));
+        toast.error(errorMessage(err));
       }
     }
   }
@@ -135,7 +136,7 @@ export default function AttendanceScreen() {
       const csv = await apiText(`/api/attendance/report?month=${month}&format=csv`);
       await Share.share({ message: csv, title: `attendance-${month}.csv` });
     } catch (err) {
-      setSnack(errorMessage(err));
+      toast.error(errorMessage(err));
     } finally {
       setSharing(false);
     }
@@ -467,9 +468,6 @@ export default function AttendanceScreen() {
         </Dialog>
       </Portal>
 
-      <Snackbar visible={Boolean(snack)} onDismiss={() => setSnack(null)} duration={3500}>
-        {snack}
-      </Snackbar>
     </Screen>
   );
 }

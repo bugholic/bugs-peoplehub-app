@@ -1,7 +1,7 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
-import { Button, Snackbar, Text } from 'react-native-paper';
+import { Button, Text } from 'react-native-paper';
 
 import { DateField, TimeField } from '@/components/date-field';
 import {
@@ -17,6 +17,7 @@ import { useApi } from '@/hooks/use-api';
 import { errorMessage } from '@/lib/api';
 import { todayIso } from '@/lib/dates';
 import { useAppColors, radius, spacing } from '@/theme';
+import { useToast } from '@/components/toast';
 
 export default function RegularizeScreen() {
   const colors = useAppColors();
@@ -28,19 +29,18 @@ export default function RegularizeScreen() {
   const [checkOut, setCheckOut] = useState('18:30');
   const [reason, setReason] = useState('');
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const toast = useToast();
 
   async function submit() {
     if (reason.trim().length < 3) {
-      setError('Add a short reason for the correction (at least 3 characters).');
+      toast.error('Add a short reason for the correction (at least 3 characters).');
       return;
     }
     if (checkOut <= checkIn) {
-      setError('Check-out must be after check-in.');
+      toast.error('Check-out must be after check-in.');
       return;
     }
     setSaving(true);
-    setError(null);
     try {
       await api('/api/attendance/regularizations', {
         method: 'POST',
@@ -48,7 +48,7 @@ export default function RegularizeScreen() {
       });
       router.back();
     } catch (err) {
-      setError(errorMessage(err));
+      toast.error(errorMessage(err));
     } finally {
       setSaving(false);
     }
@@ -99,9 +99,6 @@ export default function RegularizeScreen() {
         </Button>
       </View>
 
-      <Snackbar visible={Boolean(error)} onDismiss={() => setError(null)} duration={5000}>
-        {error ?? ''}
-      </Snackbar>
     </Screen>
   );
 }

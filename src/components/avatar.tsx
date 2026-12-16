@@ -49,7 +49,7 @@ export function Avatar({
         style={{ backgroundColor: theme.colors.primaryContainer }}
         labelStyle={{
           color: theme.colors.onPrimaryContainer,
-          fontFamily: 'HankenGrotesk_600SemiBold',
+          fontFamily: 'GoogleSans_600SemiBold',
           fontSize: size * 0.36,
         }}
       />

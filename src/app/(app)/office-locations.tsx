@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { View } from 'react-native';
-import { Button, Dialog, IconButton, Portal, Snackbar, Text } from 'react-native-paper';
+import { Button, Dialog, IconButton, Portal, Text } from 'react-native-paper';
 
 import {
   Card,
@@ -23,6 +23,7 @@ import { useMe } from '@/hooks/use-me';
 import { errorMessage } from '@/lib/api';
 import type { Location } from '@/lib/types';
 import { useAppColors, radius, spacing } from '@/theme';
+import { useToast } from '@/components/toast';
 
 type Draft = { name: string; latitude: string; longitude: string; radiusMeters: string };
 
@@ -50,7 +51,7 @@ export default function OfficeLocationsScreen() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draft, setDraft] = useState<Draft>(EMPTY);
   const [saving, setSaving] = useState(false);
-  const [snack, setSnack] = useState<string | null>(null);
+  const toast = useToast();
 
   function openCreate() {
     setEditingId(null);
@@ -70,13 +71,13 @@ export default function OfficeLocationsScreen() {
 
   async function save() {
     if (!draft.name.trim()) {
-      setSnack('A location needs a name.');
+      toast.info('A location needs a name.');
       return;
     }
     const hasLat = draft.latitude.trim().length > 0;
     const hasLng = draft.longitude.trim().length > 0;
     if (hasLat !== hasLng) {
-      setSnack('Set latitude and longitude together, or leave both empty.');
+      toast.info('Set latitude and longitude together, or leave both empty.');
       return;
     }
 
@@ -100,10 +101,10 @@ export default function OfficeLocationsScreen() {
         await api('/api/locations', { method: 'POST', body });
       }
       setOpen(false);
-      setSnack(editingId ? 'Location updated' : 'Location added');
+      toast.success(editingId ? 'Location updated' : 'Location added');
       locations.reload();
     } catch (err) {
-      setSnack(errorMessage(err));
+      toast.error(errorMessage(err));
     } finally {
       setSaving(false);
     }
@@ -217,9 +218,6 @@ export default function OfficeLocationsScreen() {
         </Dialog>
       </Portal>
 
-      <Snackbar visible={Boolean(snack)} onDismiss={() => setSnack(null)} duration={4000}>
-        {snack}
-      </Snackbar>
     </Screen>
   );
 }

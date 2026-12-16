@@ -1,7 +1,7 @@
 import { useOrganization } from '@clerk/expo';
 import { useState } from 'react';
 import { View } from 'react-native';
-import { Snackbar, Text } from 'react-native-paper';
+import { Text } from 'react-native-paper';
 
 import {
   Card,
@@ -18,6 +18,7 @@ import { useApi } from '@/hooks/use-api';
 import { useMe } from '@/hooks/use-me';
 import { errorMessage } from '@/lib/api';
 import { useAppColors, spacing } from '@/theme';
+import { useToast } from '@/components/toast';
 
 const ROLES = [
   { value: 'EMPLOYEE', label: 'Employee', hint: 'Directory, leave and attendance' },
@@ -33,20 +34,20 @@ export default function OrganizationScreen() {
   const [email, setEmail] = useState('');
   const [role, setRole] = useState('EMPLOYEE');
   const [saving, setSaving] = useState(false);
-  const [snack, setSnack] = useState<string | null>(null);
+  const toast = useToast();
 
   async function add() {
     if (!email.trim()) {
-      setSnack('Enter the email of an existing account.');
+      toast.info('Enter the email of an existing account.');
       return;
     }
     setSaving(true);
     try {
       await api('/api/organization/members', { method: 'POST', body: { email: email.trim(), role } });
       setEmail('');
-      setSnack('Member added. They will get an employee record on their next visit.');
+      toast.success('Member added. They will get an employee record on their next visit.');
     } catch (err) {
-      setSnack(errorMessage(err));
+      toast.error(errorMessage(err));
     } finally {
       setSaving(false);
     }
@@ -103,9 +104,6 @@ export default function OrganizationScreen() {
         sign up with this exact email first.
       </Text>
 
-      <Snackbar visible={Boolean(snack)} onDismiss={() => setSnack(null)} duration={5000}>
-        {snack}
-      </Snackbar>
     </Screen>
   );
 }

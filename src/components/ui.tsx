@@ -126,7 +126,7 @@ export function StackHeader({ title, right }: { title: string; right?: ReactNode
       <Appbar.BackAction onPress={() => router.back()} color={colors.ink} />
       <Appbar.Content
         title={title}
-        titleStyle={{ fontFamily: 'BricolageGrotesque_600SemiBold', fontSize: 19, color: colors.ink }}
+        titleStyle={{ fontFamily: 'GoogleSans_600SemiBold', fontSize: 19, color: colors.ink }}
       />
       {right}
     </Appbar.Header>

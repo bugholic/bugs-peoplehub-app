@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
-import { Button, Snackbar, Text } from 'react-native-paper';
+import { Button, Text } from 'react-native-paper';
 
 import { DateField } from '@/components/date-field';
 import {
@@ -24,6 +24,7 @@ import { errorMessage } from '@/lib/api';
 import { formatDate, todayIso } from '@/lib/dates';
 import type { LeaveBalances, LeaveRequest, LeaveType } from '@/lib/types';
 import { useAppColors, radius, spacing } from '@/theme';
+import { useToast } from '@/components/toast';
 
 type DayPart = 'FULL' | 'FIRST_HALF' | 'SECOND_HALF';
 
@@ -41,31 +42,30 @@ export default function ApplyLeaveScreen() {
   const [dayPart, setDayPart] = useState<DayPart>('FULL');
   const [reason, setReason] = useState('');
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const toast = useToast();
 
   const selectedType = types.data?.items.find((type) => type.id === leaveTypeId) ?? null;
   const balance = balances.data?.balances.find((item) => item.leaveTypeId === leaveTypeId) ?? null;
 
   async function submit() {
     if (!leaveTypeId) {
-      setError('Pick a leave type.');
+      toast.error('Pick a leave type.');
       return;
     }
     if (reason.trim().length < 3) {
-      setError('Add a short reason (at least 3 characters).');
+      toast.error('Add a short reason (at least 3 characters).');
       return;
     }
     if (dayPart !== 'FULL' && fromDate !== toDate) {
-      setError('Half days apply to a single date. Pick the same start and end date.');
+      toast.error('Half days apply to a single date. Pick the same start and end date.');
       return;
     }
     if (toDate < fromDate) {
-      setError('The end date can’t be before the start date.');
+      toast.error('The end date can’t be before the start date.');
       return;
     }
 
     setSaving(true);
-    setError(null);
     try {
       await api<LeaveRequest>('/api/leave/requests', {
         method: 'POST',
@@ -79,7 +79,7 @@ export default function ApplyLeaveScreen() {
       });
       router.back();
     } catch (err) {
-      setError(errorMessage(err));
+      toast.error(errorMessage(err));
     } finally {
       setSaving(false);
     }
@@ -192,9 +192,6 @@ export default function ApplyLeaveScreen() {
         </Button>
       </View>
 
-      <Snackbar visible={Boolean(error)} onDismiss={() => setError(null)} duration={5000}>
-        {error ?? ''}
-      </Snackbar>
     </Screen>
   );
 }

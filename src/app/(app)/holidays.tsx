@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { View } from 'react-native';
-import { Button, Dialog, IconButton, Portal, Snackbar, Text } from 'react-native-paper';
+import { Button, Dialog, IconButton, Portal, Text } from 'react-native-paper';
 
 import { DateField } from '@/components/date-field';
 import {
@@ -23,6 +23,7 @@ import { errorMessage } from '@/lib/api';
 import { formatDate, todayIso } from '@/lib/dates';
 import type { Holiday, Lookups } from '@/lib/types';
 import { useAppColors, radius, spacing } from '@/theme';
+import { useToast } from '@/components/toast';
 
 export default function HolidaysScreen() {
   const colors = useAppColors();
@@ -34,7 +35,7 @@ export default function HolidaysScreen() {
   const [date, setDate] = useState(todayIso());
   const [locationId, setLocationId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const [snack, setSnack] = useState<string | null>(null);
+  const toast = useToast();
 
   const holidays = useAsync(
     (signal) => api<{ items: Holiday[] }>(`/api/holidays?year=${year}`, { signal }),
@@ -44,7 +45,7 @@ export default function HolidaysScreen() {
 
   async function add() {
     if (!name.trim()) {
-      setSnack('Give the holiday a name.');
+      toast.info('Give the holiday a name.');
       return;
     }
     setSaving(true);
@@ -55,10 +56,10 @@ export default function HolidaysScreen() {
       });
       setName('');
       setOpen(false);
-      setSnack('Holiday added');
+      toast.success('Holiday added');
       holidays.reload();
     } catch (err) {
-      setSnack(errorMessage(err));
+      toast.error(errorMessage(err));
     } finally {
       setSaving(false);
     }
@@ -67,10 +68,10 @@ export default function HolidaysScreen() {
   async function remove(holiday: Holiday) {
     try {
       await api(`/api/holidays/${holiday.id}`, { method: 'DELETE' });
-      setSnack('Holiday removed');
+      toast.success('Holiday removed');
       holidays.reload();
     } catch (err) {
-      setSnack(errorMessage(err));
+      toast.error(errorMessage(err));
     }
   }
 
@@ -151,9 +152,6 @@ export default function HolidaysScreen() {
         </Dialog>
       </Portal>
 
-      <Snackbar visible={Boolean(snack)} onDismiss={() => setSnack(null)} duration={4000}>
-        {snack}
-      </Snackbar>
     </Screen>
   );
 }

@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { Button, ProgressBar, Snackbar, Text } from 'react-native-paper';
+import { Button, ProgressBar, Text } from 'react-native-paper';
 
 import {
   Card,
@@ -23,6 +23,7 @@ import { errorMessage } from '@/lib/api';
 import { formatDate, todayIso, yearNow } from '@/lib/dates';
 import type { LeaveBalances, LeaveRequest } from '@/lib/types';
 import { useAppColors, radius, spacing } from '@/theme';
+import { useToast } from '@/components/toast';
 
 type Tab = 'balances' | 'requests' | 'approvals';
 
@@ -32,7 +33,7 @@ export default function LeaveScreen() {
   const api = useApi();
 
   const [tab, setTab] = useState<Tab>('balances');
-  const [snack, setSnack] = useState<string | null>(null);
+  const toast = useToast();
   const [busyId, setBusyId] = useState<string | null>(null);
 
   const balances = useAsync(
@@ -77,10 +78,10 @@ export default function LeaveScreen() {
         current ? { ...current, items: current.items.map((item) => (item.id === request.id ? updated : item)) } : current,
       );
       balances.reload();
-      setSnack('Leave request cancelled');
+      toast.success('Leave request cancelled');
     } catch (err) {
       mine.mutate(() => snapshot);
-      setSnack(errorMessage(err));
+      toast.error(errorMessage(err));
     } finally {
       setBusyId(null);
     }
@@ -97,10 +98,10 @@ export default function LeaveScreen() {
         method: 'POST',
         body: {},
       });
-      setSnack(approve ? 'Leave approved' : 'Leave rejected');
+      toast.success(approve ? 'Leave approved' : 'Leave rejected');
     } catch (err) {
       approvals.mutate(() => snapshot);
-      setSnack(errorMessage(err));
+      toast.error(errorMessage(err));
     } finally {
       setBusyId(null);
     }
@@ -292,9 +293,6 @@ export default function LeaveScreen() {
         </View>
       ) : null}
 
-      <Snackbar visible={Boolean(snack)} onDismiss={() => setSnack(null)} duration={3500}>
-        {snack}
-      </Snackbar>
     </Screen>
   );
 }

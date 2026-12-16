@@ -2,7 +2,7 @@ import { useClerk } from '@clerk/expo';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
-import { Button, Snackbar, Text } from 'react-native-paper';
+import { Button, Text } from 'react-native-paper';
 
 import { Avatar } from '@/components/avatar';
 import { BugholicBadge } from '@/components/brand';
@@ -10,12 +10,13 @@ import { Card, Divider, Header, MenuRow, Row, Screen, SectionTitle, StatusPill }
 import { useMe } from '@/hooks/use-me';
 import { API_URL } from '@/lib/api';
 import { useAppColors, spacing } from '@/theme';
+import { useToast } from '@/components/toast';
 
 export default function MoreScreen() {
   const colors = useAppColors();
   const { employee, session, role, isAdmin } = useMe();
   const { signOut, setActive } = useClerk();
-  const [snack, setSnack] = useState<string | null>(null);
+  const toast = useToast();
   const [busy, setBusy] = useState(false);
 
   const name = employee ? `${employee.firstName} ${employee.lastName}`.trim() : (session?.name ?? 'You');
@@ -25,7 +26,7 @@ export default function MoreScreen() {
     try {
       await setActive({ organization: null });
     } catch {
-      setSnack('Could not switch organization');
+      toast.error('Could not switch organization');
     } finally {
       setBusy(false);
     }
@@ -166,9 +167,6 @@ export default function MoreScreen() {
         </Text>
       </Card>
 
-      <Snackbar visible={Boolean(snack)} onDismiss={() => setSnack(null)} duration={3500}>
-        {snack}
-      </Snackbar>
     </Screen>
   );
 }

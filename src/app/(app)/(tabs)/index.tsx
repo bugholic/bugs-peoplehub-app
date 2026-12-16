@@ -3,7 +3,7 @@ import * as Location from 'expo-location';
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
-import { Button, Icon, Snackbar, Text } from 'react-native-paper';
+import { Button, Icon, Text } from 'react-native-paper';
 
 import { Avatar } from '@/components/avatar';
 import { CalendarCard } from '@/components/calendar-card';
@@ -26,6 +26,7 @@ import type {
   ReportsStatus,
 } from '@/lib/types';
 import { useAppColors, radius, spacing } from '@/theme';
+import { useToast } from '@/components/toast';
 
 export default function HomeScreen() {
   const colors = useAppColors();
@@ -64,7 +65,7 @@ export default function HomeScreen() {
   });
 
   const [punching, setPunching] = useState(false);
-  const [snack, setSnack] = useState<string | null>(null);
+  const toast = useToast();
 
   const todayDay = attendance.data?.days.find((day) => day.date === today) ?? null;
   const isOpen = Boolean(todayDay?.openSince);
@@ -168,10 +169,10 @@ export default function HomeScreen() {
       if (!snapshot) attendance.reload();
       department.reload();
       reports.reload();
-      setSnack(isOpen ? 'Checked out. Have a good one.' : 'Checked in. Timer is running.');
+      toast.success(isOpen ? 'Checked out. Have a good one.' : 'Checked in. Timer is running.');
     } catch (err) {
       attendance.mutate(() => snapshot);
-      setSnack(errorMessage(err));
+      toast.error(errorMessage(err));
     } finally {
       setPunching(false);
     }
@@ -182,7 +183,7 @@ export default function HomeScreen() {
       const next = await api<CalendarFeed>('/api/calendar/preference', { method: 'PUT', body: { enabled: true } });
       calendar.mutate(() => next);
     } catch (err) {
-      setSnack(errorMessage(err));
+      toast.error(errorMessage(err));
     }
   }
 
@@ -419,9 +420,6 @@ export default function HomeScreen() {
         </>
       )}
 
-      <Snackbar visible={Boolean(snack)} onDismiss={() => setSnack(null)} duration={4000}>
-        {snack}
-      </Snackbar>
     </HeroSheetScreen>
   );
 }
