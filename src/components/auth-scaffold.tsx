@@ -21,7 +21,7 @@ export function AuthScaffold({
 
   return (
     <View style={[styles.root, { backgroundColor: colors.night }]}>
-      {/* The logo artwork is drawn on black, so this screen stays dark in both themes. */}
+      {/* The logo is white artwork, so this screen stays dark in both themes. */}
       <StatusBar style="light" />
       <SafeAreaView style={styles.safe} edges={['top', 'bottom', 'left', 'right']}>
         <ScrollView
@@ -66,7 +66,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   hero: { alignItems: 'center', marginBottom: spacing.xxl },
-  tagline: { color: '#cfc6ad', marginTop: spacing.xs, textAlign: 'center' },
+  tagline: { color: 'rgba(255,255,255,0.72)', marginTop: spacing.xs, textAlign: 'center' },
   card: {
     borderRadius: radius.xl,
     padding: spacing.xl,
