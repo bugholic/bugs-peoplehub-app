@@ -119,6 +119,15 @@ export default function MoreScreen() {
               onPress={() => router.push('/organization')}
             />
           ) : null}
+          {isAdmin ? <Divider /> : null}
+          {isAdmin ? (
+            <MenuRow
+              icon="image-outline"
+              title="Company settings"
+              subtitle="Banner, name, time zone and weekly off"
+              onPress={() => router.push('/organization-settings')}
+            />
+          ) : null}
         </View>
       </Card>
 

@@ -12,6 +12,9 @@ type MeValue = {
   session: AuthSession | null;
   employeeId: string | null;
   employee: Me['employee'] | null;
+  organization: Me['organization'] | null;
+  shift: Me['shift'];
+  timeZone: string | null;
   role: Role;
   isAdmin: boolean;
   isManager: boolean;
@@ -47,6 +50,9 @@ export function MeProvider({ children }: { children: ReactNode }) {
       session,
       employeeId: session?.employeeId ?? null,
       employee: state.data?.employee ?? null,
+      organization: state.data?.organization ?? null,
+      shift: state.data?.shift ?? null,
+      timeZone: state.data?.timeZone ?? null,
       role,
       isAdmin: role === 'ADMIN',
       isManager: role === 'ADMIN' || role === 'MANAGER',

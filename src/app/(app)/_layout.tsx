@@ -12,6 +12,7 @@ export default function AppLayout() {
         <Stack.Screen name="org-chart" />
         <Stack.Screen name="structure" />
         <Stack.Screen name="organization" />
+        <Stack.Screen name="organization-settings" />
         <Stack.Screen name="office-locations" />
         <Stack.Screen name="holidays" />
         <Stack.Screen name="leave/apply" options={{ presentation: 'modal' }} />

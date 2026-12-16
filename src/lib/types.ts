@@ -1,11 +1,24 @@
 export type Role = 'ADMIN' | 'MANAGER' | 'EMPLOYEE';
 
+export type PlanAccess = {
+  planId: string;
+  planName: string;
+  status: 'ACTIVE' | 'DEACTIVATED';
+  active: boolean;
+  modules: string[];
+  maxEmployees: number | null;
+  expiresAt: string | null;
+};
+
 export type AuthSession = {
   userId: string;
   organizationId: string;
   employeeId: string;
   role: Role;
   name: string;
+  accessRole: { id: string; name: string } | null;
+  permissions: string[];
+  plan: PlanAccess;
 };
 
 export type Ref = { id: string; name: string };
@@ -36,7 +49,41 @@ export type Me = {
     } | null;
     directReports?: number;
   } | null;
+  /** The signed-in person's zone (their location's, else the org's). */
+  timeZone: string;
+  /** Their shift, or the organization's default; null when the org has no shifts. */
+  shift: Shift | null;
+  organization: { bannerUrl: string | null; timeZone: string };
 };
+
+export type Shift = {
+  name: string;
+  startTime: string;
+  endTime: string;
+  minutes: number;
+  endsAt: string;
+};
+
+export type PresenceStatus = 'IN' | 'OUT' | 'NOT_IN';
+
+export type PresenceMember = {
+  id: string;
+  name: string;
+  photoUrl: string | null;
+  designation: string | null;
+  status: PresenceStatus;
+  /** When the current session started; only while IN. */
+  since: string | null;
+};
+
+/** GET /api/attendance/department */
+export type DepartmentStatus = {
+  department: { id: string; name: string } | null;
+  members: PresenceMember[];
+};
+
+/** GET /api/attendance/reports */
+export type ReportsStatus = { members: PresenceMember[] };
 
 /**
  * GET /api/org-chart. `team` = L1 view: you, your reporting manager and your direct

@@ -4,15 +4,20 @@ import { ActivityIndicator, Button, Icon, Text } from 'react-native-paper';
 
 import { StatusPill } from '@/components/ui';
 import { formatDuration, formatMinutes, formatTime, secondsSince } from '@/lib/dates';
-import type { AttendanceDay } from '@/lib/types';
+import type { AttendanceDay, Shift } from '@/lib/types';
 import { radius, spacing, useAppColors } from '@/theme';
+
+/** How long an org with no shifts configured is expected to work, for the progress bar. */
+const DEFAULT_WORKDAY_MINUTES = 9 * 60;
 
 export function PunchCard({
   day,
+  shift,
   busy,
   onPunch,
 }: {
   day: AttendanceDay | null;
+  shift?: Shift | null;
   busy: boolean;
   onPunch: () => void;
 }) {
@@ -28,6 +33,9 @@ export function PunchCard({
   }, [openSince]);
 
   const live = openSince ? formatDuration(secondsSince(openSince)) : null;
+  const workdayMinutes = shift?.minutes ?? DEFAULT_WORKDAY_MINUTES;
+  const workedSeconds = (day?.workedMinutes ?? 0) * 60 + (openSince ? secondsSince(openSince) : 0);
+  const progress = Math.min(1, workedSeconds / (workdayMinutes * 60));
   const primary = openSince
     ? 'Check out'
     : day?.checkOut
@@ -56,6 +64,15 @@ export function PunchCard({
         {day?.checkIn ? `In ${formatTime(day.checkIn)}` : 'No punch yet'}
         {day?.checkOut ? `  ·  Out ${formatTime(day.checkOut)}` : ''}
       </Text>
+
+      <View style={styles.progressRow}>
+        <View style={[styles.track, { backgroundColor: `${colors.onBrand}2e` }]}>
+          <View style={[styles.fill, { backgroundColor: colors.onBrand, width: `${progress * 100}%` }]} />
+        </View>
+        <Text variant="labelSmall" style={[styles.progressLabel, { color: colors.onBrand }]}>
+          {shift ? `${shift.name} ${shift.startTime}–${shift.endTime}` : 'No shift set'}
+        </Text>
+      </View>
 
       <Button
         mode="contained"
@@ -103,6 +120,10 @@ const styles = StyleSheet.create({
   caption: { marginTop: spacing.lg, opacity: 0.86 },
   timer: { marginTop: 2 },
   meta: { marginTop: 2, opacity: 0.86 },
+  progressRow: { marginTop: spacing.md, gap: 6 },
+  track: { height: 6, borderRadius: 3, overflow: 'hidden' },
+  fill: { height: 6, borderRadius: 3 },
+  progressLabel: { opacity: 0.82 },
   button: { marginTop: spacing.lg, borderRadius: radius.md },
   footnote: { marginTop: 10, opacity: 0.86 },
 });
