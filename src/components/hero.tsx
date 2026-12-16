@@ -119,7 +119,7 @@ export function HeroSheetScreen({
 }
 
 const styles = StyleSheet.create({
-  scrim: { backgroundColor: 'rgba(15,14,12,0.54)' },
+  scrim: { backgroundColor: 'rgba(5,5,13,0.54)' },
   heroInner: {
     flex: 1,
     paddingHorizontal: spacing.lg,
