@@ -33,6 +33,11 @@ export function yearNow(): number {
   return Number(todayIso().slice(0, 4));
 }
 
+/** "2026" for a January-December year cycle, "2026–27" otherwise (same as the web's src/lib/year-cycle.ts). */
+export function cycleLabel(year: number, startMonth = 1): string {
+  return startMonth === 1 ? String(year) : `${year}–${String((year + 1) % 100).padStart(2, '0')}`;
+}
+
 export function currentMonth(): string {
   return todayIso().slice(0, 7);
 }

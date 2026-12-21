@@ -20,7 +20,7 @@ import { useOnlineApi } from '@/hooks/use-online-api';
 import { useLocalQuery } from '@/hooks/use-local-query';
 import { useMe } from '@/hooks/use-me';
 import { errorMessage } from '@/lib/api';
-import { formatDate, todayIso } from '@/lib/dates';
+import { cycleLabel, formatDate, todayIso } from '@/lib/dates';
 import type { Holiday, Lookups } from '@/lib/types';
 import { useAppColors, radius, spacing } from '@/theme';
 import { useToast } from '@/components/toast';
@@ -28,8 +28,10 @@ import { useToast } from '@/components/toast';
 export default function HolidaysScreen() {
   const colors = useAppColors();
   const api = useOnlineApi();
-  const { isAdmin, employeeId } = useMe();
-  const [year, setYear] = useState(new Date().getFullYear());
+  const { isAdmin, employeeId, yearCycle } = useMe();
+  // Years follow the organization's year cycle (e.g. 2026 = Apr 2026 – Mar 2027); step from the current one.
+  const [offset, setOffset] = useState(0);
+  const year = (yearCycle?.year ?? new Date().getFullYear()) + offset;
   const [open, setOpen] = useState(false);
   const [name, setName] = useState('');
   const [date, setDate] = useState(todayIso());
@@ -82,11 +84,11 @@ export default function HolidaysScreen() {
       />
 
       <Row gap={spacing.sm} style={{ justifyContent: 'space-between' }}>
-        <IconButton icon="chevron-left" onPress={() => setYear((value) => value - 1)} />
+        <IconButton icon="chevron-left" onPress={() => setOffset((value) => value - 1)} />
         <Text variant="titleMedium" style={{ color: colors.ink }}>
-          {year}
+          {cycleLabel(year, yearCycle?.startMonth)}
         </Text>
-        <IconButton icon="chevron-right" onPress={() => setYear((value) => value + 1)} />
+        <IconButton icon="chevron-right" onPress={() => setOffset((value) => value + 1)} />
       </Row>
 
       {holidays.loading && !holidays.data ? <Loader label="Loading holidays…" /> : null}

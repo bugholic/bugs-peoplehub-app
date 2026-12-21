@@ -3,7 +3,7 @@ import { useAuth } from '@clerk/expo';
 
 import { useLocalQuery } from '@/hooks/use-local-query';
 import { syncEngine } from '@/lib/sync/engine';
-import type { AuthSession, Me, Role } from '@/lib/types';
+import type { AuthSession, Me, Role, YearCycle } from '@/lib/types';
 
 type MeValue = {
   loading: boolean;
@@ -14,6 +14,8 @@ type MeValue = {
   organization: Me['organization'] | null;
   shift: Me['shift'];
   timeZone: string | null;
+  /** The organization's year cycle and current cycle year; null until /api/me loads or on an older server. */
+  yearCycle: YearCycle | null;
   role: Role;
   isAdmin: boolean;
   isManager: boolean;
@@ -51,6 +53,7 @@ export function MeProvider({ children }: { children: ReactNode }) {
       organization: state.data?.organization ?? null,
       shift: state.data?.shift ?? null,
       timeZone: state.data?.timeZone ?? null,
+      yearCycle: state.data?.yearCycle ?? null,
       role,
       isAdmin: role === 'ADMIN',
       isManager: role === 'ADMIN' || role === 'MANAGER',

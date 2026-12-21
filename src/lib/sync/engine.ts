@@ -70,11 +70,11 @@ export function warmupKeys(now = new Date()): string[] {
   return [
     '/api/me',
     `/api/attendance?month=${month}`,
-    `/api/leave/balances?year=${year}`,
+    // No year: the server answers for the organization's current year cycle (Jan-Dec, Apr-Mar, ...).
     '/api/leave/balances',
     '/api/leave/types',
     '/api/leave/requests?scope=mine',
-    `/api/holidays?year=${year}`,
+    '/api/holidays',
     '/api/attendance/regularizations?scope=mine',
     '/api/attendance/remote-requests?scope=mine',
     '/api/org-chart',

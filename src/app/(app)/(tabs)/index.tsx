@@ -16,7 +16,7 @@ import { usePunchSync } from '@/hooks/use-punch-sync';
 import { errorMessage } from '@/lib/api';
 import { applyPendingPunches } from '@/lib/punch-overlay';
 import { syncEngine } from '@/lib/sync/engine';
-import { currentMonth, formatDate, formatMinutes, formatTime, greeting, todayIso, yearNow } from '@/lib/dates';
+import { currentMonth, formatDate, formatMinutes, formatTime, greeting, todayIso } from '@/lib/dates';
 import type {
   AttendanceMonth,
   CalendarFeed,
@@ -39,10 +39,10 @@ export default function HomeScreen() {
 
   // Every card reads the phone's SQLite cache; the sync engine keeps it fresh in the background.
   const attendance = useLocalQuery<AttendanceMonth>(`/api/attendance?month=${month}`, { enabled: Boolean(employeeId) });
-  const balances = useLocalQuery<LeaveBalances>(`/api/leave/balances?year=${yearNow()}`, {
+  const balances = useLocalQuery<LeaveBalances>('/api/leave/balances', {
     enabled: Boolean(employeeId),
   });
-  const holidays = useLocalQuery<{ items: Holiday[] }>(`/api/holidays?year=${yearNow()}`, {
+  const holidays = useLocalQuery<{ items: Holiday[] }>('/api/holidays', {
     enabled: Boolean(employeeId),
   });
   const calendar = useLocalQuery<CalendarFeed>('/api/calendar', { enabled: Boolean(employeeId) });

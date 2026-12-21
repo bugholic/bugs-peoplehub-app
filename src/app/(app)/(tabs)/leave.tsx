@@ -22,7 +22,7 @@ import { useMe } from '@/hooks/use-me';
 import { useSync } from '@/hooks/use-sync';
 import { errorMessage } from '@/lib/api';
 import { isLocalId, mutationIdOf } from '@/lib/sync/mutations';
-import { formatDate, todayIso, yearNow } from '@/lib/dates';
+import { formatDate, todayIso } from '@/lib/dates';
 import type { LeaveBalances, LeaveRequest } from '@/lib/types';
 import { useAppColors, radius, spacing } from '@/theme';
 import { useToast } from '@/components/toast';
@@ -39,7 +39,7 @@ export default function LeaveScreen() {
   const [busyId, setBusyId] = useState<string | null>(null);
 
   // All three lists are read from the local cache (and prefetched), so every tab opens offline.
-  const balances = useLocalQuery<LeaveBalances>(`/api/leave/balances?year=${yearNow()}`, {
+  const balances = useLocalQuery<LeaveBalances>('/api/leave/balances', {
     enabled: Boolean(employeeId),
   });
   const mine = useLocalQuery<{ items: LeaveRequest[] }>('/api/leave/requests?scope=mine', {

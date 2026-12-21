@@ -53,8 +53,16 @@ export type Me = {
   timeZone: string;
   /** Their shift, or the organization's default; null when the org has no shifts. */
   shift: Shift | null;
-  organization: { bannerUrl: string | null; timeZone: string };
+  organization: { bannerUrl: string | null; timeZone: string; yearStartMonth?: number };
+  /**
+   * The organization's year cycle and the cycle today falls in (web docs/MOBILE-HANDOFF.md M-year-cycle):
+   * leave and holiday `year` values are cycle years ("2026–27" = Apr 2026 – Mar 2027 with an April start).
+   * Optional: older servers don't send it (then the calendar year applies).
+   */
+  yearCycle?: YearCycle;
 };
+
+export type YearCycle = { startMonth: number; year: number; label: string; from: string; to: string };
 
 export type Shift = {
   name: string;
