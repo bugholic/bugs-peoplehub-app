@@ -5,8 +5,7 @@ import { IconButton, Text, TouchableRipple } from 'react-native-paper';
 
 import { Avatar } from '@/components/avatar';
 import { Card, Divider, EmptyState, ErrorState, Loader, Row, Screen, StackHeader } from '@/components/ui';
-import { useApi } from '@/hooks/use-api';
-import { useAsync } from '@/hooks/use-async';
+import { useLocalQuery } from '@/hooks/use-local-query';
 import { useMe } from '@/hooks/use-me';
 import type { OrgChart, OrgNode } from '@/lib/types';
 import { useAppColors, spacing } from '@/theme';
@@ -14,8 +13,7 @@ import { useAppColors, spacing } from '@/theme';
 export default function OrgChartScreen() {
   const { employeeId } = useMe();
   const colors = useAppColors();
-  const api = useApi();
-  const chart = useAsync((signal) => api<OrgChart>('/api/org-chart', { signal }), [api, employeeId]);
+  const chart = useLocalQuery<OrgChart>('/api/org-chart', { enabled: Boolean(employeeId) });
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
 
   const { roots, childrenOf } = useMemo(() => {

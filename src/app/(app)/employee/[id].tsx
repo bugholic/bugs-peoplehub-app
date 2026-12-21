@@ -21,8 +21,8 @@ import {
   StackHeader,
   StatusPill,
 } from '@/components/ui';
-import { useApi } from '@/hooks/use-api';
-import { useAsync } from '@/hooks/use-async';
+import { useOnlineApi } from '@/hooks/use-online-api';
+import { useLocalQuery } from '@/hooks/use-local-query';
 import { useMe } from '@/hooks/use-me';
 import { errorMessage } from '@/lib/api';
 import { formatDate, todayIso } from '@/lib/dates';
@@ -62,14 +62,14 @@ export default function EmployeeDetailScreen() {
   const colors = useAppColors();
   const params = useLocalSearchParams<{ id: string }>();
   const id = Array.isArray(params.id) ? params.id[0] : params.id;
-  const api = useApi();
+  const api = useOnlineApi();
   // refreshMe: /api/me feeds the home screen (your manager, direct-report count, photo), so re-read it after a write here.
   const { employeeId, isAdmin, refresh: refreshMe } = useMe();
 
-  const employee = useAsync((signal) => api<EmployeeDetail>(`/api/employees/${id}`, { signal }), [api, id], {
+  const employee = useLocalQuery<EmployeeDetail>(`/api/employees/${id}`, {
     enabled: Boolean(id),
   });
-  const lookups = useAsync((signal) => api<Lookups>('/api/lookups', { signal }), [api, id], {
+  const lookups = useLocalQuery<Lookups>('/api/lookups', {
     enabled: Boolean(id) && isAdmin,
   });
 

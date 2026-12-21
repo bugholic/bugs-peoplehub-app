@@ -14,8 +14,8 @@ import {
   SegmentedControl,
   StackHeader,
 } from '@/components/ui';
-import { useApi } from '@/hooks/use-api';
-import { useAsync } from '@/hooks/use-async';
+import { useOnlineApi } from '@/hooks/use-online-api';
+import { useLocalQuery } from '@/hooks/use-local-query';
 import { useMe } from '@/hooks/use-me';
 import { errorMessage } from '@/lib/api';
 import { useAppColors, radius, spacing } from '@/theme';
@@ -25,7 +25,7 @@ type Ref = { id: string; name: string };
 
 export default function StructureScreen() {
   const colors = useAppColors();
-  const api = useApi();
+  const api = useOnlineApi();
   const { isAdmin } = useMe();
   const [kind, setKind] = useState<'departments' | 'designations'>('departments');
   const [addOpen, setAddOpen] = useState(false);
@@ -33,10 +33,10 @@ export default function StructureScreen() {
   const [saving, setSaving] = useState(false);
   const toast = useToast();
 
-  const departments = useAsync((signal) => api<{ items: Ref[] }>('/api/departments', { signal }), [api], {
+  const departments = useLocalQuery<{ items: Ref[] }>('/api/departments', {
     enabled: isAdmin,
   });
-  const designations = useAsync((signal) => api<{ items: Ref[] }>('/api/designations', { signal }), [api], {
+  const designations = useLocalQuery<{ items: Ref[] }>('/api/designations', {
     enabled: isAdmin,
   });
 

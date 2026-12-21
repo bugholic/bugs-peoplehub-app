@@ -2,9 +2,12 @@ import { Stack } from 'expo-router';
 
 import { MeProvider } from '@/hooks/use-me';
 import { PunchSyncProvider } from '@/hooks/use-punch-sync';
+import { SyncProvider } from '@/hooks/use-sync';
 
 export default function AppLayout() {
+  // SyncProvider binds the local SQLite store to this account; everything below reads from it.
   return (
+    <SyncProvider>
     <MeProvider>
       <PunchSyncProvider>
       <Stack screenOptions={{ headerShown: false }}>
@@ -22,5 +25,6 @@ export default function AppLayout() {
       </Stack>
       </PunchSyncProvider>
     </MeProvider>
+    </SyncProvider>
   );
 }

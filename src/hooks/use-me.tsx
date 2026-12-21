@@ -1,9 +1,8 @@
 import { createContext, useContext, useEffect, useMemo, type ReactNode } from 'react';
-import { AppState } from 'react-native';
 import { useAuth } from '@clerk/expo';
 
-import { useAsync } from '@/hooks/use-async';
-import { useApi } from '@/hooks/use-api';
+import { useLocalQuery } from '@/hooks/use-local-query';
+import { syncEngine } from '@/lib/sync/engine';
 import type { AuthSession, Me, Role } from '@/lib/types';
 
 type MeValue = {
@@ -26,20 +25,19 @@ const MeContext = createContext<MeValue | null>(null);
 
 export function MeProvider({ children }: { children: ReactNode }) {
   const { isSignedIn, orgId } = useAuth();
-  const api = useApi();
   const enabled = Boolean(isSignedIn && orgId);
-  const state = useAsync((signal) => api<Me>('/api/me', { signal }), [api, orgId], { enabled });
+  // From the local cache, so the app opens offline with the last known profile. The sync engine refreshes it
+  // on foreground (changes made elsewhere, e.g. HR assigning your reporting manager on the web, show up then).
+  const state = useLocalQuery<Me>('/api/me', { enabled });
 
-  // /api/me was only read on mount / org switch / pull-to-refresh, so changes made elsewhere (e.g. HR assigning
-  // your reporting manager on the web) stayed hidden until a restart. Re-read it whenever the app is foregrounded.
-  const { refresh } = state;
+  // Punch replay (and the background task) need the employee id; it's only known from /api/me.
+  const employeeId = state.data?.session?.employeeId ?? null;
   useEffect(() => {
-    if (!enabled) return;
-    const sub = AppState.addEventListener('change', (next) => {
-      if (next === 'active') refresh();
-    });
-    return () => sub.remove();
-  }, [enabled, refresh]);
+    const identity = syncEngine.getIdentity();
+    if (identity && employeeId && identity.employeeId !== employeeId) {
+      syncEngine.setIdentity({ ...identity, employeeId }).catch(() => undefined);
+    }
+  }, [employeeId]);
 
   const value = useMemo<MeValue>(() => {
     const session = state.data?.session ?? null;

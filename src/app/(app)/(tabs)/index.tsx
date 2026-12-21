@@ -9,12 +9,13 @@ import { CalendarCard } from '@/components/calendar-card';
 import { HeroSheetScreen } from '@/components/hero';
 import { PunchCard } from '@/components/punch-card';
 import { Card, ErrorState, Loader, Row, Screen, SectionTitle, StatTile } from '@/components/ui';
-import { useApi } from '@/hooks/use-api';
-import { useAsync } from '@/hooks/use-async';
+import { SyncStatus } from '@/components/sync-status';
+import { useLocalQuery } from '@/hooks/use-local-query';
 import { useMe } from '@/hooks/use-me';
 import { usePunchSync } from '@/hooks/use-punch-sync';
 import { errorMessage } from '@/lib/api';
 import { applyPendingPunches } from '@/lib/punch-overlay';
+import { syncEngine } from '@/lib/sync/engine';
 import { currentMonth, formatDate, formatMinutes, formatTime, greeting, todayIso, yearNow } from '@/lib/dates';
 import type {
   AttendanceMonth,
@@ -32,35 +33,21 @@ export default function HomeScreen() {
   const colors = useAppColors();
   const { employee, session, organization, shift, loading, error, refresh: refreshMe } = useMe();
   const { organization: clerkOrg } = useOrganization();
-  const api = useApi();
   const employeeId = session?.employeeId;
   const month = currentMonth();
   const today = todayIso();
 
-  const attendance = useAsync(
-    (signal) => api<AttendanceMonth>(`/api/attendance?month=${month}`, { signal }),
-    [api, employeeId, month],
-    { enabled: Boolean(employeeId) },
-  );
-  const balances = useAsync(
-    (signal) => api<LeaveBalances>(`/api/leave/balances?year=${yearNow()}`, { signal }),
-    [api, employeeId],
-    { enabled: Boolean(employeeId) },
-  );
-  const holidays = useAsync(
-    (signal) => api<{ items: Holiday[] }>(`/api/holidays?year=${yearNow()}`, { signal }),
-    [api, employeeId],
-    { enabled: Boolean(employeeId) },
-  );
-  const calendar = useAsync((signal) => api<CalendarFeed>('/api/calendar', { signal }), [api, employeeId], {
+  // Every card reads the phone's SQLite cache; the sync engine keeps it fresh in the background.
+  const attendance = useLocalQuery<AttendanceMonth>(`/api/attendance?month=${month}`, { enabled: Boolean(employeeId) });
+  const balances = useLocalQuery<LeaveBalances>(`/api/leave/balances?year=${yearNow()}`, {
     enabled: Boolean(employeeId),
   });
-  const department = useAsync(
-    (signal) => api<DepartmentStatus>('/api/attendance/department', { signal }),
-    [api, employeeId],
-    { enabled: Boolean(employeeId) },
-  );
-  const reports = useAsync((signal) => api<ReportsStatus>('/api/attendance/reports', { signal }), [api, employeeId], {
+  const holidays = useLocalQuery<{ items: Holiday[] }>(`/api/holidays?year=${yearNow()}`, {
+    enabled: Boolean(employeeId),
+  });
+  const calendar = useLocalQuery<CalendarFeed>('/api/calendar', { enabled: Boolean(employeeId) });
+  const department = useLocalQuery<DepartmentStatus>('/api/attendance/department', { enabled: Boolean(employeeId) });
+  const reports = useLocalQuery<ReportsStatus>('/api/attendance/reports', {
     enabled: Boolean(employeeId) && Boolean(employee?.directReports),
   });
 
@@ -154,7 +141,10 @@ export default function HomeScreen() {
 
   async function showCalendar() {
     try {
-      const next = await api<CalendarFeed>('/api/calendar/preference', { method: 'PUT', body: { enabled: true } });
+      const next = await syncEngine.online<CalendarFeed>('/api/calendar/preference', {
+        method: 'PUT',
+        body: { enabled: true },
+      });
       calendar.mutate(() => next);
     } catch (err) {
       toast.error(errorMessage(err));
@@ -242,6 +232,7 @@ export default function HomeScreen() {
             onSyncNow={sync.syncNow}
             onDismissFailed={sync.dismissFailed}
           />
+          <SyncStatus style={{ marginTop: spacing.md }} />
 
           <SectionTitle>Quick actions</SectionTitle>
           <Row gap={spacing.md}>

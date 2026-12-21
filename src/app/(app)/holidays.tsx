@@ -16,8 +16,8 @@ import {
   SelectField,
   StackHeader,
 } from '@/components/ui';
-import { useApi } from '@/hooks/use-api';
-import { useAsync } from '@/hooks/use-async';
+import { useOnlineApi } from '@/hooks/use-online-api';
+import { useLocalQuery } from '@/hooks/use-local-query';
 import { useMe } from '@/hooks/use-me';
 import { errorMessage } from '@/lib/api';
 import { formatDate, todayIso } from '@/lib/dates';
@@ -27,7 +27,7 @@ import { useToast } from '@/components/toast';
 
 export default function HolidaysScreen() {
   const colors = useAppColors();
-  const api = useApi();
+  const api = useOnlineApi();
   const { isAdmin, employeeId } = useMe();
   const [year, setYear] = useState(new Date().getFullYear());
   const [open, setOpen] = useState(false);
@@ -37,11 +37,10 @@ export default function HolidaysScreen() {
   const [saving, setSaving] = useState(false);
   const toast = useToast();
 
-  const holidays = useAsync(
-    (signal) => api<{ items: Holiday[] }>(`/api/holidays?year=${year}`, { signal }),
-    [api, year, employeeId],
-  );
-  const lookups = useAsync((signal) => api<Lookups>('/api/lookups', { signal }), [api], { enabled: isAdmin });
+  const holidays = useLocalQuery<{ items: Holiday[] }>(`/api/holidays?year=${year}`, {
+    enabled: Boolean(employeeId),
+  });
+  const lookups = useLocalQuery<Lookups>('/api/lookups', { enabled: isAdmin });
 
   async function add() {
     if (!name.trim()) {

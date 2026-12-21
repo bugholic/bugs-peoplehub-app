@@ -1,4 +1,4 @@
-import * as SQLite from 'expo-sqlite';
+import { getDb } from '@/lib/local-db';
 
 /**
  * Local-first store for attendance punches. A tap writes a row here first (so it survives being offline, a killed
@@ -40,53 +40,6 @@ type Row = {
   attempts: number;
   last_error: string | null;
 };
-
-const SCHEMA_VERSION = 1;
-
-let dbPromise: Promise<SQLite.SQLiteDatabase> | null = null;
-
-async function migrate(db: SQLite.SQLiteDatabase) {
-  await db.execAsync('PRAGMA journal_mode = WAL');
-  const current = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
-  let version = current?.user_version ?? 0;
-  if (version >= SCHEMA_VERSION) return;
-
-  if (version === 0) {
-    await db.execAsync(`
-      CREATE TABLE IF NOT EXISTS punch_outbox (
-        client_id   TEXT PRIMARY KEY NOT NULL,
-        employee_id TEXT NOT NULL,
-        org_id      TEXT NOT NULL,
-        action      TEXT NOT NULL CHECK (action IN ('check-in', 'check-out')),
-        occurred_at TEXT NOT NULL,
-        latitude    REAL,
-        longitude   REAL,
-        accuracy    REAL,
-        status      TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'failed')),
-        attempts    INTEGER NOT NULL DEFAULT 0,
-        last_error  TEXT
-      );
-      CREATE INDEX IF NOT EXISTS punch_outbox_owner ON punch_outbox (employee_id, org_id, occurred_at);
-    `);
-    version = 1;
-  }
-
-  await db.execAsync(`PRAGMA user_version = ${SCHEMA_VERSION}`);
-}
-
-function getDb(): Promise<SQLite.SQLiteDatabase> {
-  if (!dbPromise) {
-    dbPromise = SQLite.openDatabaseAsync('peoplehub.db').then(async (db) => {
-      await migrate(db);
-      return db;
-    });
-    // A failed open must not be cached forever.
-    dbPromise.catch(() => {
-      dbPromise = null;
-    });
-  }
-  return dbPromise;
-}
 
 function fromRow(row: Row): OutboxPunch {
   return {

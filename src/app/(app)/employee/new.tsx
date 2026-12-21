@@ -16,8 +16,8 @@ import {
   SelectField,
   StackHeader,
 } from '@/components/ui';
-import { useApi } from '@/hooks/use-api';
-import { useAsync } from '@/hooks/use-async';
+import { useOnlineApi } from '@/hooks/use-online-api';
+import { useLocalQuery } from '@/hooks/use-local-query';
 import { errorMessage } from '@/lib/api';
 import { todayIso } from '@/lib/dates';
 import type { EmployeeSummary, Lookups } from '@/lib/types';
@@ -25,8 +25,8 @@ import { radius, spacing } from '@/theme';
 import { useToast } from '@/components/toast';
 
 export default function NewEmployeeScreen() {
-  const api = useApi();
-  const lookups = useAsync((signal) => api<Lookups>('/api/lookups', { signal }), [api]);
+  const api = useOnlineApi();
+  const lookups = useLocalQuery<Lookups>('/api/lookups');
 
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');

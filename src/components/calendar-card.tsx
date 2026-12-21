@@ -6,7 +6,7 @@ import { Linking, StyleSheet, View } from 'react-native';
 import { Button, Icon, Text } from 'react-native-paper';
 
 import { Card, Divider, Row } from '@/components/ui';
-import { useApi } from '@/hooks/use-api';
+import { useOnlineApi } from '@/hooks/use-online-api';
 import type { AsyncState } from '@/hooks/use-async';
 import { errorMessage } from '@/lib/api';
 import { clerkMessage } from '@/lib/clerk-errors';
@@ -24,7 +24,7 @@ const GOOGLE_CALENDAR_SCOPE = 'https://www.googleapis.com/auth/calendar.events.r
  */
 export function CalendarCard({ calendar }: { calendar: AsyncState<CalendarFeed> }) {
   const colors = useAppColors();
-  const api = useApi();
+  const api = useOnlineApi();
   const { user } = useUser();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);

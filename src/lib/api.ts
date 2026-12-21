@@ -20,8 +20,17 @@ export class ApiError extends Error {
   }
 }
 
+/** Thrown by online-only actions (admin setup, uploads, exports) when the phone has no connection. */
+export class OfflineError extends Error {
+  constructor(message = 'You are offline. This action needs a connection.') {
+    super(message);
+    this.name = 'OfflineError';
+  }
+}
+
 export function errorMessage(error: unknown): string {
   if (error instanceof ApiError) return error.message;
+  if (error instanceof OfflineError) return error.message;
   if (error instanceof Error) {
     if (error.message === 'Network request failed') return `Can't reach the PeoplesHub API at ${API_URL}`;
     return error.message;
@@ -35,10 +44,12 @@ export type ApiRequest = {
   body?: unknown;
   form?: FormData;
   signal?: AbortSignal;
+  /** Extra request headers, e.g. `Idempotency-Key` for replayed offline writes. */
+  headers?: Record<string, string>;
 };
 
 async function send(path: string, init: ApiRequest): Promise<Response> {
-  const headers: Record<string, string> = { Accept: 'application/json' };
+  const headers: Record<string, string> = { Accept: 'application/json', ...init.headers };
   if (init.token) headers.Authorization = `Bearer ${init.token}`;
 
   let body: BodyInit | undefined;

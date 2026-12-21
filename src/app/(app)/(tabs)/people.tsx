@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { IconButton, Searchbar, Text, TouchableRipple } from 'react-native-paper';
 
@@ -16,8 +16,7 @@ import {
   Screen,
   SectionTitle,
 } from '@/components/ui';
-import { useApi } from '@/hooks/use-api';
-import { useAsync } from '@/hooks/use-async';
+import { useLocalQuery } from '@/hooks/use-local-query';
 import { useMe } from '@/hooks/use-me';
 import type { EmployeeList } from '@/lib/types';
 import { useAppColors, spacing } from '@/theme';
@@ -25,7 +24,6 @@ import { useAppColors, spacing } from '@/theme';
 export default function PeopleScreen() {
   const colors = useAppColors();
   const { employeeId, isAdmin } = useMe();
-  const api = useApi();
   const [query, setQuery] = useState('');
   const [debounced, setDebounced] = useState('');
 
@@ -34,14 +32,29 @@ export default function PeopleScreen() {
     return () => clearTimeout(timer);
   }, [query]);
 
-  const people = useAsync(
-    (signal) =>
-      api<EmployeeList>(`/api/employees?pageSize=50${debounced ? `&q=${encodeURIComponent(debounced)}` : ''}`, {
-        signal,
-      }),
-    [api, employeeId, debounced],
-    { enabled: Boolean(employeeId) },
+  // The unfiltered directory is cached locally; a search is its own cached request. When a search has never
+  // been fetched (offline), filter the cached directory on the phone instead.
+  const all = useLocalQuery<EmployeeList>('/api/employees?pageSize=50', { enabled: Boolean(employeeId) });
+  const search = useLocalQuery<EmployeeList>(
+    debounced ? `/api/employees?pageSize=50&q=${encodeURIComponent(debounced)}` : null,
+    { enabled: Boolean(employeeId) && Boolean(debounced) },
   );
+  const localMatches = useMemo<EmployeeList | null>(() => {
+    if (!debounced || !all.data) return null;
+    const needle = debounced.toLowerCase();
+    const items = all.data.items.filter((person) =>
+      [person.firstName, person.lastName, `${person.firstName} ${person.lastName}`, person.empCode, person.email]
+        .some((value) => value?.toLowerCase().includes(needle)),
+    );
+    return { ...all.data, items, total: items.length };
+  }, [debounced, all.data]);
+
+  const active = debounced ? search : all;
+  const people = {
+    ...active,
+    data: debounced ? (search.data ?? (search.loading ? null : localMatches)) : all.data,
+    error: debounced && localMatches ? null : active.error,
+  };
 
   return (
     <Screen

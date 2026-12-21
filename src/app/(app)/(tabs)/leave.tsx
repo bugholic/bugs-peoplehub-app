@@ -16,10 +16,12 @@ import {
   SegmentedControl,
   StatusPill,
 } from '@/components/ui';
-import { useApi } from '@/hooks/use-api';
-import { useAsync } from '@/hooks/use-async';
+import { SyncStatus } from '@/components/sync-status';
+import { useLocalQuery } from '@/hooks/use-local-query';
 import { useMe } from '@/hooks/use-me';
+import { useSync } from '@/hooks/use-sync';
 import { errorMessage } from '@/lib/api';
+import { isLocalId, mutationIdOf } from '@/lib/sync/mutations';
 import { formatDate, todayIso, yearNow } from '@/lib/dates';
 import type { LeaveBalances, LeaveRequest } from '@/lib/types';
 import { useAppColors, radius, spacing } from '@/theme';
@@ -30,32 +32,22 @@ type Tab = 'balances' | 'requests' | 'approvals';
 export default function LeaveScreen() {
   const colors = useAppColors();
   const { employeeId, isAdmin, isManager } = useMe();
-  const api = useApi();
+  const sync = useSync();
 
   const [tab, setTab] = useState<Tab>('balances');
   const toast = useToast();
   const [busyId, setBusyId] = useState<string | null>(null);
 
-  const balances = useAsync(
-    (signal) => api<LeaveBalances>(`/api/leave/balances?year=${yearNow()}`, { signal }),
-    [api, employeeId],
-    { enabled: Boolean(employeeId) },
-  );
-
-  const mine = useAsync(
-    (signal) => api<{ items: LeaveRequest[] }>('/api/leave/requests?scope=mine', { signal }),
-    [api, employeeId],
-    { enabled: Boolean(employeeId) && tab === 'requests' },
-  );
-
-  const approvals = useAsync(
-    (signal) =>
-      api<{ items: LeaveRequest[] }>(
-        `/api/leave/requests?scope=${isAdmin ? 'all' : 'team'}&status=PENDING`,
-        { signal },
-      ),
-    [api, employeeId, isAdmin],
-    { enabled: Boolean(employeeId) && tab === 'approvals' && isManager },
+  // All three lists are read from the local cache (and prefetched), so every tab opens offline.
+  const balances = useLocalQuery<LeaveBalances>(`/api/leave/balances?year=${yearNow()}`, {
+    enabled: Boolean(employeeId),
+  });
+  const mine = useLocalQuery<{ items: LeaveRequest[] }>('/api/leave/requests?scope=mine', {
+    enabled: Boolean(employeeId),
+  });
+  const approvals = useLocalQuery<{ items: LeaveRequest[] }>(
+    `/api/leave/requests?scope=${isAdmin ? 'all' : 'team'}&status=PENDING`,
+    { enabled: Boolean(employeeId) && isManager },
   );
 
   const tabs: { value: Tab; label: string; icon: string }[] = [
@@ -64,23 +56,29 @@ export default function LeaveScreen() {
     ...(isManager ? [{ value: 'approvals' as Tab, label: 'Approvals', icon: 'check-decagram-outline' }] : []),
   ];
 
+  function report(outcome: Awaited<ReturnType<typeof sync.submit>>, done: string) {
+    if (outcome.status === 'failed') toast.error(outcome.error);
+    else if (outcome.status === 'queued') toast.info(`${done} on this phone. It will sync when you are back online.`);
+    else toast.success(done);
+  }
+
   async function cancel(request: LeaveRequest) {
-    const snapshot = mine.data;
     setBusyId(request.id);
-    mine.mutate((current) =>
-      current
-        ? { ...current, items: current.items.map((item) => (item.id === request.id ? { ...item, status: 'CANCELLED' } : item)) }
-        : current,
-    );
     try {
-      const updated = await api<LeaveRequest>(`/api/leave/requests/${request.id}/cancel`, { method: 'POST' });
-      mine.mutate((current) =>
-        current ? { ...current, items: current.items.map((item) => (item.id === request.id ? updated : item)) } : current,
-      );
-      balances.reload();
-      toast.success('Leave request cancelled');
+      // Not on the server yet: cancelling just drops the queued application.
+      if (isLocalId(request.id)) {
+        await sync.discard(mutationIdOf(request.id));
+        toast.success('Leave request removed');
+        return;
+      }
+      const outcome = await sync.submit('leave.cancel', {
+        id: request.id,
+        days: request.days,
+        previousStatus: request.status,
+        leaveTypeId: request.leaveType.id,
+      });
+      report(outcome, 'Leave request cancelled');
     } catch (err) {
-      mine.mutate(() => snapshot);
       toast.error(errorMessage(err));
     } finally {
       setBusyId(null);
@@ -88,19 +86,11 @@ export default function LeaveScreen() {
   }
 
   async function decide(request: LeaveRequest, approve: boolean) {
-    const snapshot = approvals.data;
     setBusyId(request.id);
-    approvals.mutate((current) =>
-      current ? { ...current, items: current.items.filter((item) => item.id !== request.id) } : current,
-    );
     try {
-      await api<LeaveRequest>(`/api/leave/requests/${request.id}/${approve ? 'approve' : 'reject'}`, {
-        method: 'POST',
-        body: {},
-      });
-      toast.success(approve ? 'Leave approved' : 'Leave rejected');
+      const outcome = await sync.submit('leave.decide', { id: request.id, approve });
+      report(outcome, approve ? 'Leave approved' : 'Leave rejected');
     } catch (err) {
-      approvals.mutate(() => snapshot);
       toast.error(errorMessage(err));
     } finally {
       setBusyId(null);
@@ -120,6 +110,8 @@ export default function LeaveScreen() {
           </Button>
         }
       />
+
+      <SyncStatus style={{ marginBottom: spacing.md }} />
 
       <SegmentedControl value={tab} options={tabs} onChange={setTab} scrollable />
 
@@ -217,6 +209,11 @@ export default function LeaveScreen() {
                 <Text variant="bodySmall" style={{ color: colors.ink2, marginTop: 4 }}>
                   {request.reason}
                 </Text>
+                {isLocalId(request.id) ? (
+                  <Text variant="labelSmall" style={{ color: colors.warn, marginTop: spacing.sm }}>
+                    Saved on this phone, waiting to sync. The day count is an estimate until then.
+                  </Text>
+                ) : null}
                 {request.approver ? (
                   <Text variant="labelSmall" style={{ color: colors.ink3, marginTop: spacing.sm }}>
                     Approver: {request.approver.name}

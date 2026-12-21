@@ -13,7 +13,8 @@ import {
   SectionTitle,
   StackHeader,
 } from '@/components/ui';
-import { useApi } from '@/hooks/use-api';
+import { useMe } from '@/hooks/use-me';
+import { useSync } from '@/hooks/use-sync';
 import { errorMessage } from '@/lib/api';
 import { todayIso } from '@/lib/dates';
 import { useAppColors, radius, spacing } from '@/theme';
@@ -21,7 +22,8 @@ import { useToast } from '@/components/toast';
 
 export default function RegularizeScreen() {
   const colors = useAppColors();
-  const api = useApi();
+  const sync = useSync();
+  const { employeeId, employee } = useMe();
   const params = useLocalSearchParams<{ date?: string }>();
 
   const [date, setDate] = useState(params.date && /^\d{4}-\d{2}-\d{2}$/.test(params.date) ? params.date : todayIso());
@@ -40,12 +42,30 @@ export default function RegularizeScreen() {
       toast.error('Check-out must be after check-in.');
       return;
     }
+    if (!employeeId || !employee) {
+      toast.error('Your profile is still loading. Try again in a moment.');
+      return;
+    }
     setSaving(true);
     try {
-      await api('/api/attendance/regularizations', {
-        method: 'POST',
-        body: { date, checkIn, checkOut, reason: reason.trim() },
+      const outcome = await sync.submit('regularization.request', {
+        date,
+        checkIn,
+        checkOut,
+        reason: reason.trim(),
+        employee: {
+          id: employeeId,
+          name: `${employee.firstName} ${employee.lastName}`.trim(),
+          empCode: employee.empCode,
+        },
       });
+      if (outcome.status === 'failed') {
+        await sync.discard(outcome.mutation.id);
+        toast.error(outcome.error);
+        return;
+      }
+      if (outcome.status === 'queued') toast.info('Correction saved on this phone. It will sync when you are back online.');
+      else toast.success('Correction submitted for approval');
       router.back();
     } catch (err) {
       toast.error(errorMessage(err));

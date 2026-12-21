@@ -16,8 +16,8 @@ import {
   SectionTitle,
   StackHeader,
 } from '@/components/ui';
-import { useApi } from '@/hooks/use-api';
-import { useAsync } from '@/hooks/use-async';
+import { useOnlineApi } from '@/hooks/use-online-api';
+import { useLocalQuery } from '@/hooks/use-local-query';
 import { useMe } from '@/hooks/use-me';
 import { errorMessage } from '@/lib/api';
 import { useAppColors, radius, spacing } from '@/theme';
@@ -33,9 +33,9 @@ type OrgSettings = {
 
 export default function OrganizationSettingsScreen() {
   const colors = useAppColors();
-  const api = useApi();
+  const api = useOnlineApi();
   const { isAdmin, refresh: refreshMe } = useMe();
-  const settings = useAsync((signal) => api<OrgSettings>('/api/organization', { signal }), [api], { enabled: isAdmin });
+  const settings = useLocalQuery<OrgSettings>('/api/organization', { enabled: isAdmin });
 
   // Edits are layered over the fetched settings, so the form has no setState-in-effect sync.
   const [draft, setDraft] = useState<Partial<OrgSettings>>({});

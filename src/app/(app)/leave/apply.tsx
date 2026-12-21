@@ -17,12 +17,13 @@ import {
   SegmentedControl,
   StackHeader,
 } from '@/components/ui';
-import { useApi } from '@/hooks/use-api';
-import { useAsync } from '@/hooks/use-async';
+import { useLocalQuery } from '@/hooks/use-local-query';
 import { useMe } from '@/hooks/use-me';
+import { useSync } from '@/hooks/use-sync';
 import { errorMessage } from '@/lib/api';
+import { estimateLeaveDays } from '@/lib/sync/mutations';
 import { formatDate, todayIso } from '@/lib/dates';
-import type { LeaveBalances, LeaveRequest, LeaveType } from '@/lib/types';
+import type { LeaveBalances, LeaveType } from '@/lib/types';
 import { useAppColors, radius, spacing } from '@/theme';
 import { useToast } from '@/components/toast';
 
@@ -30,11 +31,11 @@ type DayPart = 'FULL' | 'FIRST_HALF' | 'SECOND_HALF';
 
 export default function ApplyLeaveScreen() {
   const colors = useAppColors();
-  const api = useApi();
-  const { employeeId } = useMe();
+  const { employeeId, employee } = useMe();
+  const sync = useSync();
 
-  const types = useAsync((signal) => api<{ items: LeaveType[] }>('/api/leave/types', { signal }), [api, employeeId]);
-  const balances = useAsync((signal) => api<LeaveBalances>('/api/leave/balances', { signal }), [api, employeeId]);
+  const types = useLocalQuery<{ items: LeaveType[] }>('/api/leave/types', { enabled: Boolean(employeeId) });
+  const balances = useLocalQuery<LeaveBalances>('/api/leave/balances', { enabled: Boolean(employeeId) });
 
   const [leaveTypeId, setLeaveTypeId] = useState<string | null>(null);
   const [fromDate, setFromDate] = useState(todayIso());
@@ -65,18 +66,37 @@ export default function ApplyLeaveScreen() {
       return;
     }
 
+    if (!selectedType || !employeeId || !employee) {
+      toast.error('Your profile is still loading. Try again in a moment.');
+      return;
+    }
+
     setSaving(true);
     try {
-      await api<LeaveRequest>('/api/leave/requests', {
-        method: 'POST',
-        body: {
-          leaveTypeId,
-          fromDate,
-          toDate,
-          dayPart,
-          reason: reason.trim(),
+      // Saved to the phone's outbox first; sent right away when online (server validation errors come back
+      // here), otherwise synced in the background.
+      const outcome = await sync.submit('leave.apply', {
+        leaveTypeId,
+        fromDate,
+        toDate,
+        dayPart,
+        reason: reason.trim(),
+        leaveType: { id: selectedType.id, name: selectedType.name, code: selectedType.code },
+        employee: {
+          id: employeeId,
+          name: `${employee.firstName} ${employee.lastName}`.trim(),
+          empCode: employee.empCode,
         },
+        days: estimateLeaveDays(fromDate, toDate, dayPart),
       });
+      if (outcome.status === 'failed') {
+        // Keep the form so they can fix it; the rejected row isn't kept around.
+        await sync.discard(outcome.mutation.id);
+        toast.error(outcome.error);
+        return;
+      }
+      if (outcome.status === 'queued') toast.info('Leave request saved on this phone. It will sync when you are back online.');
+      else toast.success('Leave request submitted');
       router.back();
     } catch (err) {
       toast.error(errorMessage(err));

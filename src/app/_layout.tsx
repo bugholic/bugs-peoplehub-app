@@ -1,4 +1,5 @@
 import { ClerkProvider, useAuth } from '@clerk/expo';
+import { resourceCache } from '@clerk/expo/resource-cache';
 import { tokenCache } from '@clerk/expo/token-cache';
 import {
   GoogleSans_400Regular,
@@ -15,6 +16,8 @@ import { StyleSheet, Text, View, useColorScheme } from 'react-native';
 import { PaperProvider } from 'react-native-paper';
 
 import { ToastProvider } from '@/components/toast';
+// Defines the background sync task at module scope (expo-task-manager requires it).
+import '@/lib/sync/background';
 import { darkTheme, lightTheme, palette } from '@/theme';
 
 SplashScreen.preventAutoHideAsync().catch(() => undefined);
@@ -47,7 +50,14 @@ export default function RootLayout() {
   }
 
   return (
-    <ClerkProvider publishableKey={publishableKey} proxyUrl={proxyUrl} tokenCache={tokenCache}>
+    // __experimental_resourceCache persists Clerk's client/session so the app can start (and read its SQLite
+    // cache) with no network; API calls still need a fresh token, which the sync engine retries for.
+    <ClerkProvider
+      publishableKey={publishableKey}
+      proxyUrl={proxyUrl}
+      tokenCache={tokenCache}
+      __experimental_resourceCache={resourceCache}
+    >
       <PaperProvider theme={dark ? darkTheme : lightTheme}>
         <StatusBar style={dark ? 'light' : 'dark'} />
         <ToastProvider>

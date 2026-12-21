@@ -17,8 +17,8 @@ import {
   StackHeader,
   StatusPill,
 } from '@/components/ui';
-import { useApi } from '@/hooks/use-api';
-import { useAsync } from '@/hooks/use-async';
+import { useOnlineApi } from '@/hooks/use-online-api';
+import { useLocalQuery } from '@/hooks/use-local-query';
 import { useMe } from '@/hooks/use-me';
 import { errorMessage } from '@/lib/api';
 import type { Location } from '@/lib/types';
@@ -41,9 +41,9 @@ function toDraft(location?: Location): Draft {
 
 export default function OfficeLocationsScreen() {
   const colors = useAppColors();
-  const api = useApi();
+  const api = useOnlineApi();
   const { isAdmin } = useMe();
-  const locations = useAsync((signal) => api<{ items: Location[] }>('/api/locations', { signal }), [api], {
+  const locations = useLocalQuery<{ items: Location[] }>('/api/locations', {
     enabled: isAdmin,
   });
 

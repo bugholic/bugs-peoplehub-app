@@ -14,7 +14,7 @@ import {
   SelectField,
   StackHeader,
 } from '@/components/ui';
-import { useApi } from '@/hooks/use-api';
+import { useOnlineApi } from '@/hooks/use-online-api';
 import { useMe } from '@/hooks/use-me';
 import { errorMessage } from '@/lib/api';
 import { useAppColors, spacing } from '@/theme';
@@ -28,7 +28,7 @@ const ROLES = [
 
 export default function OrganizationScreen() {
   const colors = useAppColors();
-  const api = useApi();
+  const api = useOnlineApi();
   const { isAdmin } = useMe();
   const { organization } = useOrganization();
   const [email, setEmail] = useState('');

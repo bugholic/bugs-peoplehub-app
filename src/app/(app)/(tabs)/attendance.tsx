@@ -20,10 +20,12 @@ import {
   StatTile,
   StatusPill,
 } from '@/components/ui';
-import { useApi, useApiText } from '@/hooks/use-api';
-import { useAsync } from '@/hooks/use-async';
+import { SyncStatus } from '@/components/sync-status';
+import { useLocalQuery } from '@/hooks/use-local-query';
 import { useMe } from '@/hooks/use-me';
+import { useSync } from '@/hooks/use-sync';
 import { errorMessage } from '@/lib/api';
+import { syncEngine } from '@/lib/sync/engine';
 import {
   currentMonth,
   dayOfMonth,
@@ -48,8 +50,7 @@ type Tab = 'mine' | 'regularize' | 'remote' | 'report';
 export default function AttendanceScreen() {
   const colors = useAppColors();
   const { employeeId, isAdmin, isManager } = useMe();
-  const api = useApi();
-  const apiText = useApiText();
+  const sync = useSync();
 
   const [tab, setTab] = useState<Tab>('mine');
   const [month, setMonth] = useState(currentMonth());
@@ -59,29 +60,20 @@ export default function AttendanceScreen() {
   const toast = useToast();
   const [sharing, setSharing] = useState(false);
 
-  const attendance = useAsync(
-    (signal) => api<AttendanceMonth>(`/api/attendance?month=${month}`, { signal }),
-    [api, employeeId, month],
-    { enabled: Boolean(employeeId) && tab === 'mine' },
-  );
-
-  const regularizations = useAsync(
-    (signal) => api<{ items: Regularization[] }>(`/api/attendance/regularizations?scope=${regScope}`, { signal }),
-    [api, employeeId, regScope],
+  // Read from the local cache. "Mine" lists are prefetched by the sync engine so they open offline.
+  const attendance = useLocalQuery<AttendanceMonth>(`/api/attendance?month=${month}`, {
+    enabled: Boolean(employeeId) && tab === 'mine',
+  });
+  const regularizations = useLocalQuery<{ items: Regularization[] }>(
+    `/api/attendance/regularizations?scope=${regScope}`,
     { enabled: Boolean(employeeId) && tab === 'regularize' },
   );
-
-  const remote = useAsync(
-    (signal) => api<{ items: RemoteRequest[] }>(`/api/attendance/remote-requests?scope=${remoteScope}`, { signal }),
-    [api, employeeId, remoteScope],
-    { enabled: Boolean(employeeId) && tab === 'remote' },
-  );
-
-  const report = useAsync(
-    (signal) => api<AttendanceReport>(`/api/attendance/report?month=${month}`, { signal }),
-    [api, employeeId, month],
-    { enabled: Boolean(employeeId) && tab === 'report' && isManager },
-  );
+  const remote = useLocalQuery<{ items: RemoteRequest[] }>(`/api/attendance/remote-requests?scope=${remoteScope}`, {
+    enabled: Boolean(employeeId) && tab === 'remote',
+  });
+  const report = useLocalQuery<AttendanceReport>(`/api/attendance/report?month=${month}`, {
+    enabled: Boolean(employeeId) && tab === 'report' && isManager,
+  });
 
   const tabs: { value: Tab; label: string; icon: string }[] = [
     { value: 'mine', label: 'My month', icon: 'calendar-month-outline' },
@@ -91,49 +83,23 @@ export default function AttendanceScreen() {
   ];
 
   async function decide(kind: 'regularizations' | 'remote-requests', id: string, approve: boolean) {
-    const status = approve ? 'APPROVED' : 'REJECTED';
-    const path = `/api/attendance/${kind}/${id}/${approve ? 'approve' : 'reject'}`;
-    if (kind === 'regularizations') {
-      const snapshot = regularizations.data;
-      regularizations.mutate((current) =>
-        current
-          ? { ...current, items: current.items.map((item) => (item.id === id ? { ...item, status } : item)) }
-          : current,
-      );
-      try {
-        const updated = await api<Regularization>(path, { method: 'POST', body: {} });
-        regularizations.mutate((current) =>
-          current ? { ...current, items: current.items.map((item) => (item.id === id ? updated : item)) } : current,
-        );
-        toast.success(approve ? 'Approved' : 'Rejected');
-      } catch (err) {
-        regularizations.mutate(() => snapshot);
-        toast.error(errorMessage(err));
-      }
-    } else {
-      const snapshot = remote.data;
-      remote.mutate((current) =>
-        current
-          ? { ...current, items: current.items.map((item) => (item.id === id ? { ...item, status } : item)) }
-          : current,
-      );
-      try {
-        const updated = await api<RemoteRequest>(path, { method: 'POST', body: {} });
-        remote.mutate((current) =>
-          current ? { ...current, items: current.items.map((item) => (item.id === id ? updated : item)) } : current,
-        );
-        toast.success(approve ? 'Approved' : 'Rejected');
-      } catch (err) {
-        remote.mutate(() => snapshot);
-        toast.error(errorMessage(err));
-      }
+    try {
+      const outcome = await sync.submit(kind === 'regularizations' ? 'regularization.decide' : 'remote.decide', {
+        id,
+        approve,
+      });
+      if (outcome.status === 'failed') toast.error(outcome.error);
+      else if (outcome.status === 'queued') toast.info('Decision saved on this phone. It will sync when you are back online.');
+      else toast.success(approve ? 'Approved' : 'Rejected');
+    } catch (err) {
+      toast.error(errorMessage(err));
     }
   }
 
   async function shareCsv() {
     setSharing(true);
     try {
-      const csv = await apiText(`/api/attendance/report?month=${month}&format=csv`);
+      const csv = await syncEngine.onlineText(`/api/attendance/report?month=${month}&format=csv`);
       await Share.share({ message: csv, title: `attendance-${month}.csv` });
     } catch (err) {
       toast.error(errorMessage(err));
@@ -145,6 +111,8 @@ export default function AttendanceScreen() {
   return (
     <Screen scroll bottomInset={120}>
       <Header title="Attendance" subtitle="Punches, corrections and remote work" />
+
+      <SyncStatus style={{ marginBottom: spacing.md }} />
 
       <SegmentedControl value={tab} options={tabs} onChange={setTab} scrollable />
 

@@ -1,14 +1,17 @@
 import { useClerk } from '@clerk/expo';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { View } from 'react-native';
+import { Alert, View } from 'react-native';
 import { Button, Text } from 'react-native-paper';
 
 import { Avatar } from '@/components/avatar';
 import { BugholicBadge } from '@/components/brand';
 import { Card, Divider, Header, MenuRow, Row, Screen, SectionTitle, StatusPill } from '@/components/ui';
+import { SyncStatus } from '@/components/sync-status';
 import { useMe } from '@/hooks/use-me';
+import { usePunchSync } from '@/hooks/use-punch-sync';
 import { API_URL } from '@/lib/api';
+import { syncEngine } from '@/lib/sync/engine';
 import { useAppColors, spacing } from '@/theme';
 import { useToast } from '@/components/toast';
 
@@ -18,8 +21,35 @@ export default function MoreScreen() {
   const { signOut, setActive } = useClerk();
   const toast = useToast();
   const [busy, setBusy] = useState(false);
+  const punches = usePunchSync();
 
   const name = employee ? `${employee.firstName} ${employee.lastName}`.trim() : (session?.name ?? 'You');
+
+  // Last push before leaving; cached HR data for this account is wiped from the phone on sign-out, while
+  // unsynced changes stay (owner-scoped) and sync the next time this account signs in.
+  async function handleSignOut() {
+    const owner = syncEngine.getOwner();
+    await syncEngine.syncAll({ refreshRecent: false }).catch(() => undefined);
+    const waiting =
+      syncEngine.getOutbox().filter((item) => item.status === 'pending').length + punches.pending.length;
+    const proceed = async () => {
+      await signOut();
+      if (owner) await syncEngine.clearOwnerData(owner).catch(() => undefined);
+      await syncEngine.clearIdentity().catch(() => undefined);
+    };
+    if (waiting === 0) {
+      await proceed();
+      return;
+    }
+    Alert.alert(
+      'Changes not synced yet',
+      `${waiting} change${waiting === 1 ? ' has' : 's have'} not reached the server. They stay on this phone and sync the next time you sign in with this account.`,
+      [
+        { text: 'Stay signed in', style: 'cancel' },
+        { text: 'Sign out', style: 'destructive', onPress: () => void proceed() },
+      ],
+    );
+  }
 
   async function switchOrganization() {
     setBusy(true);
@@ -132,6 +162,9 @@ export default function MoreScreen() {
         </View>
       </Card>
 
+      <SectionTitle>Sync</SectionTitle>
+      <SyncStatus detailed />
+
       <SectionTitle>Account</SectionTitle>
       <Card padded={false}>
         <View style={{ paddingHorizontal: spacing.lg }}>
@@ -147,7 +180,7 @@ export default function MoreScreen() {
             icon="logout"
             title="Sign out"
             subtitle="End the session on this device"
-            onPress={() => signOut()}
+            onPress={() => void handleSignOut()}
             right={<View />}
           />
         </View>

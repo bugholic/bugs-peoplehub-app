@@ -4,23 +4,11 @@ import * as Location from 'expo-location';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AppState } from 'react-native';
 
-import { useApi } from '@/hooks/use-api';
 import { useMe } from '@/hooks/use-me';
-import { ApiError, errorMessage } from '@/lib/api';
-import {
-  enqueuePunch,
-  getPunch,
-  listPunches,
-  markFailed,
-  recordAttempt,
-  removePunch,
-  type OutboxPunch,
-  type PunchAction,
-} from '@/lib/punch-outbox';
+import { enqueuePunch, getPunch, listPunches, removePunch, type OutboxPunch, type PunchAction } from '@/lib/punch-outbox';
+import { syncEngine } from '@/lib/sync/engine';
 import type { AttendanceLog } from '@/lib/types';
 
-/** How long one replay request may take before it counts as "offline" and stays queued. */
-const REQUEST_TIMEOUT_MS = 10_000;
 /** While anything is queued, retry this often (also retried on app foreground and on every new punch). */
 const RETRY_INTERVAL_MS = 30_000;
 
@@ -44,21 +32,6 @@ type PunchSyncValue = {
 
 const PunchSyncContext = createContext<PunchSyncValue | null>(null);
 
-/**
- * A 4xx means the server understood and refused (already checked in, punch too old, ...), so retrying can't help.
- * 401 (token), 408 and 429 are transient, as are network errors, timeouts and 5xx.
- */
-function isPermanent(error: unknown): boolean {
-  return (
-    error instanceof ApiError &&
-    error.status >= 400 &&
-    error.status < 500 &&
-    error.status !== 401 &&
-    error.status !== 408 &&
-    error.status !== 429
-  );
-}
-
 async function currentLocation() {
   try {
     const permission = await Location.requestForegroundPermissionsAsync();
@@ -77,18 +50,15 @@ async function currentLocation() {
 export function PunchSyncProvider({ children }: { children: ReactNode }) {
   const { orgId } = useAuth();
   const { employeeId } = useMe();
-  const api = useApi();
   const [rows, setRows] = useState<OutboxPunch[]>([]);
 
-  // The drain loop outlives renders, so it reads the latest identity and api through refs.
-  const ctx = useRef({ api, employeeId, orgId });
+  // The drain loop outlives renders, so it reads the latest identity through a ref.
+  const ctx = useRef({ employeeId, orgId });
   const listeners = useRef(new Set<(log: AttendanceLog) => void>());
-  const running = useRef<Promise<void> | null>(null);
-  const queued = useRef<Promise<void> | null>(null);
 
   useEffect(() => {
-    ctx.current = { api, employeeId, orgId };
-  }, [api, employeeId, orgId]);
+    ctx.current = { employeeId, orgId };
+  }, [employeeId, orgId]);
 
   const reload = useCallback(async () => {
     const { employeeId: employee, orgId: org } = ctx.current;
@@ -99,63 +69,23 @@ export function PunchSyncProvider({ children }: { children: ReactNode }) {
     setRows(await listPunches(employee, org));
   }, []);
 
-  const drainOnce = useCallback(async () => {
-    const { api: call, employeeId: employee, orgId: org } = ctx.current;
-    if (!employee || !org) return;
-
-    const batch = (await listPunches(employee, org)).filter((row) => row.status === 'pending');
-    for (const row of batch) {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
-      try {
-        const body: Record<string, unknown> = { clientId: row.clientId, occurredAt: row.occurredAt };
-        if (row.latitude !== null && row.longitude !== null) {
-          body.latitude = row.latitude;
-          body.longitude = row.longitude;
-          if (row.accuracy !== null) body.accuracy = row.accuracy;
-        }
-        const log = await call<AttendanceLog>(`/api/attendance/${row.action}`, {
-          method: 'POST',
-          body,
-          signal: controller.signal,
-        });
-        await removePunch(row.clientId);
-        listeners.current.forEach((listener) => listener(log));
-        await reload();
-      } catch (err) {
-        if (isPermanent(err)) {
-          await markFailed(row.clientId, errorMessage(err));
-          await reload();
-          continue;
-        }
-        // Offline or flaky: keep this and everything after it, in order, for the next attempt.
-        await recordAttempt(row.clientId, errorMessage(err));
-        break;
-      } finally {
-        clearTimeout(timer);
-      }
+  // The replay itself lives in the sync engine (single-flight, shared with the background task); this provider
+  // only mirrors the outbox into state and fans synced logs out to subscribers.
+  const syncNow = useCallback(async (): Promise<void> => {
+    try {
+      await syncEngine.drainPunchOutbox();
+    } finally {
+      await reload();
     }
-    await reload();
   }, [reload]);
 
-  // Single-flight: at most one drain runs, and any number of callers during it share one follow-up run.
-  const syncNow = useCallback((): Promise<void> => {
-    const start = () => {
-      const current = drainOnce().finally(() => {
-        running.current = null;
-      });
-      running.current = current;
-      return current;
-    };
-    if (!running.current) return start();
-    if (!queued.current) {
-      queued.current = running.current.then(() => {
-        queued.current = null;
-        return start();
-      });
-    }
-    return queued.current;
-  }, [drainOnce]);
+  useEffect(() => {
+    syncEngine.setPunchListener((log) => {
+      listeners.current.forEach((listener) => listener(log));
+      reload().catch(() => undefined);
+    });
+    return () => syncEngine.setPunchListener(null);
+  }, [reload]);
 
   const punch = useCallback(
     async (action: PunchAction): Promise<PunchOutcome> => {
@@ -199,13 +129,13 @@ export function PunchSyncProvider({ children }: { children: ReactNode }) {
     reload().then(syncNow, () => undefined);
   }, [employeeId, orgId, reload, syncNow]);
 
-  // Retry on foreground.
+  // The engine drains punches on foreground (syncAll); re-read the outbox here so the card catches up.
   useEffect(() => {
     const sub = AppState.addEventListener('change', (next) => {
-      if (next === 'active') syncNow().catch(() => undefined);
+      if (next === 'active') reload().catch(() => undefined);
     });
     return () => sub.remove();
-  }, [syncNow]);
+  }, [reload]);
 
   const pending = useMemo(() => rows.filter((row) => row.status === 'pending'), [rows]);
   const failed = useMemo(() => rows.filter((row) => row.status === 'failed'), [rows]);
