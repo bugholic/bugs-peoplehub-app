@@ -1,18 +1,15 @@
-import { isClerkAPIResponseError, useAuth, useClerk } from '@clerk/expo';
-import { useSSO } from '@clerk/expo/experimental';
-import { Redirect } from 'expo-router';
+import { Link, useLocalSearchParams } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useState } from 'react';
-import { Platform, StyleSheet, View } from 'react-native';
-import { Text } from 'react-native-paper';
+import { Linking, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Text, TextInput } from 'react-native-paper';
+import Svg, { Path } from 'react-native-svg';
 
-import { AuthScaffold } from '@/components/auth-scaffold';
-import { PrimaryButton } from '@/components/ui';
-import { clerkMessage } from '@/lib/clerk-errors';
-import { useAppColors, spacing } from '@/theme';
-
-// Closes the auth popup on web when Clerk redirects back; no-op on native.
-WebBrowser.maybeCompleteAuthSession();
+import { AuthMessage, AuthScaffold } from '@/components/auth-scaffold';
+import { Field, PrimaryButton } from '@/components/ui';
+import { API_URL } from '@/lib/api';
+import { authClient, authErrorMessage, oauthCallbackUrl } from '@/lib/auth-client';
+import { radius, spacing, useAppColors } from '@/theme';
 
 /** Android: pre-start the Custom Tab so the Google page opens without a cold-start delay. */
 function useWarmUpBrowser() {
@@ -25,78 +22,145 @@ function useWarmUpBrowser() {
   }, []);
 }
 
-function isSessionExists(error: unknown): boolean {
-  return isClerkAPIResponseError(error) && error.errors.some((e) => e.code === 'session_exists');
+/** Google came back with an error code; the usual one is an email nobody invited. */
+function oauthErrorText(code: string | undefined): string | null {
+  if (!code || code === 'access_denied') return null; // access_denied: the user cancelled
+  return "Google sign-in didn't work. New accounts are invitation-only, so use the email your organization invited or ask your admin.";
 }
 
 export default function SignInScreen() {
   useWarmUpBrowser();
   const colors = useAppColors();
-  const { startSSOFlow } = useSSO();
-  const clerk = useClerk();
-  const { isSignedIn } = useAuth({ treatPendingAsSignedOut: false });
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const params = useLocalSearchParams<{ error?: string }>();
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [busy, setBusy] = useState<'google' | 'email' | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const shown = message ?? oauthErrorText(params.error);
 
-  async function signInWithGoogle() {
+  /** A new session flips the Stack.Protected guards in _layout, which leaves this screen. */
+  async function run(kind: 'google' | 'email', call: () => Promise<{ error: { code?: string; message?: string } | null }>) {
     if (busy) return;
-    setBusy(true);
-    setError(null);
+    setBusy(kind);
+    setMessage(null);
     try {
-      // Opens Google in a browser session; on success the hook creates the account if needed
-      // (sign-up transfer) and activates the session, which flips the Stack.Protected guards.
-      const { createdSessionId, authSessionResult } = await startSSOFlow({
-        strategy: 'oauth_google',
-        oidcPrompt: 'select_account',
-      });
-      if (!createdSessionId && authSessionResult?.type === 'success') {
-        setError('Google sign-in needs another step that the app does not support. Try again or contact your admin.');
-      }
-      // type 'cancel' / 'dismiss': the user closed the browser, nothing to report.
+      const { error } = await call();
+      if (error?.code === 'EMAIL_NOT_VERIFIED') setMessage("Verify your email first. We've sent you a new link.");
+      else if (error) setMessage(authErrorMessage(error));
     } catch (err) {
-      if (isSessionExists(err)) {
-        // The OAuth round trip already produced a session on this device but it was never made active.
-        // Activate it instead of surfacing "You're already signed in"; the guards then route onward.
-        const sessionId = clerk.session?.id ?? clerk.client?.lastActiveSessionId ?? clerk.client?.sessions[0]?.id;
-        if (sessionId) {
-          try {
-            await clerk.setActive({ session: sessionId });
-            return;
-          } catch (activateErr) {
-            setError(clerkMessage(activateErr));
-            return;
-          }
-        }
-      }
-      setError(clerkMessage(err));
+      setMessage(authErrorMessage(err));
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   }
 
-  // Belt and braces: if a session exists while this screen is mounted, leave it.
-  if (isSignedIn) return <Redirect href="/" />;
+  // Opens Google in a browser session; the callback deep link brings the session cookie back. Closing the
+  // browser resolves without a session: nothing to report.
+  const signInWithGoogle = () =>
+    run('google', () =>
+      authClient.signIn.social({ provider: 'google', callbackURL: oauthCallbackUrl(), errorCallbackURL: oauthCallbackUrl() }),
+    );
+
+  function signInWithEmail() {
+    if (!email.trim() || !password) {
+      setMessage('Enter your email and password.');
+      return;
+    }
+    void run('email', () => authClient.signIn.email({ email: email.trim(), password }));
+  }
 
   return (
-    <AuthScaffold title="Welcome" subtitle="Sign in with the Google account your organization invited.">
-      {error ? (
-        <View style={[styles.error, { backgroundColor: colors.surface2 }]}>
-          <Text variant="bodySmall" style={{ color: colors.ink2 }}>
-            {error}
-          </Text>
-        </View>
-      ) : null}
-      <PrimaryButton onPress={signInWithGoogle} loading={busy} icon="google">
-        Continue with Google
-      </PrimaryButton>
-      <Text variant="bodySmall" style={[styles.note, { color: colors.ink3 }]}>
-        First time here? Signing in with Google creates your account.
+    <AuthScaffold title="Your desk is waiting" subtitle="Sign in to check in, plan your time off and find your team.">
+      <Pressable
+        accessibilityRole="button"
+        disabled={busy !== null}
+        onPress={signInWithGoogle}
+        style={({ pressed }) => [
+          styles.google,
+          { borderColor: colors.line, backgroundColor: pressed ? colors.surface2 : colors.surface, opacity: busy === 'email' ? 0.6 : 1 },
+        ]}
+      >
+        {busy === 'google' ? <ActivityIndicator size={18} /> : <GoogleIcon />}
+        <Text variant="labelLarge" style={{ color: colors.ink }}>
+          Continue with Google
+        </Text>
+      </Pressable>
+
+      <Text variant="labelSmall" style={{ color: colors.ink3, textAlign: 'center' }}>
+        OR
       </Text>
+
+      <Field
+        label="Email"
+        value={email}
+        onChangeText={setEmail}
+        keyboardType="email-address"
+        autoComplete="email"
+        autoCorrect={false}
+      />
+      <Field
+        label="Password"
+        value={password}
+        onChangeText={setPassword}
+        secureTextEntry={!showPassword}
+        autoComplete="current-password"
+        onSubmitEditing={signInWithEmail}
+        right={
+          <TextInput.Icon
+            icon={showPassword ? 'eye-off-outline' : 'eye-outline'}
+            accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}
+            onPress={() => setShowPassword((value) => !value)}
+          />
+        }
+      />
+      <PrimaryButton onPress={signInWithEmail} loading={busy === 'email'} disabled={busy !== null}>
+        {busy === 'email' ? 'Signing in…' : 'Sign in'}
+      </PrimaryButton>
+
+      {shown ? <AuthMessage kind="error">{shown}</AuthMessage> : null}
+
+      <View style={{ gap: spacing.sm, marginTop: spacing.xs }}>
+        <Link href="/forgot-password" style={[styles.link, { color: colors.ink2 }]}>
+          Reset or create your password
+        </Link>
+        <Text variant="bodySmall" style={{ color: colors.ink3 }}>
+          New here?{' '}
+          <Text
+            variant="bodySmall"
+            accessibilityRole="link"
+            style={[styles.link, { color: colors.ink2 }]}
+            onPress={() => Linking.openURL(`${API_URL}/sign-up`).catch(() => undefined)}
+          >
+            Create an account
+          </Text>
+        </Text>
+      </View>
     </AuthScaffold>
   );
 }
 
+/** Google's multicolour "G", as their sign-in branding asks for. */
+function GoogleIcon() {
+  return (
+    <Svg width={18} height={18} viewBox="0 0 48 48">
+      <Path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
+      <Path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
+      <Path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
+      <Path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
+    </Svg>
+  );
+}
+
 const styles = StyleSheet.create({
-  error: { borderRadius: 12, padding: spacing.md },
-  note: { textAlign: 'center' },
+  google: {
+    height: 48,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.sm,
+    borderWidth: 1,
+    borderRadius: radius.md,
+  },
+  link: { fontFamily: 'GoogleSans_500Medium', fontSize: 13, textDecorationLine: 'underline' },
 });

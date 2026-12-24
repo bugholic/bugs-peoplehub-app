@@ -12,9 +12,7 @@
 #   ANDROID_KEY_ALIAS
 #   ANDROID_KEY_PASSWORD
 #   RELEASES_TOKEN                     fine-grained PAT: bugholic/bugs-peoplehub, Contents: read & write
-#   EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY
 #   EXPO_PUBLIC_API_URL                e.g. https://bugs-peoplehub.vercel.app
-#   EXPO_PUBLIC_CLERK_PROXY_URL        optional (pk_live_ keys on *.vercel.app)
 #   EXPO_PUBLIC_APP_TZ                 optional, defaults to Asia/Kolkata
 
 name: Release Android APK
@@ -93,9 +91,7 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
           # Inlined into the JS bundle at build time.
-          EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY: ${{ secrets.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY }}
           EXPO_PUBLIC_API_URL: ${{ secrets.EXPO_PUBLIC_API_URL }}
-          EXPO_PUBLIC_CLERK_PROXY_URL: ${{ secrets.EXPO_PUBLIC_CLERK_PROXY_URL }}
           EXPO_PUBLIC_APP_TZ: ${{ secrets.EXPO_PUBLIC_APP_TZ || 'Asia/Kolkata' }}
         run: ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon
 

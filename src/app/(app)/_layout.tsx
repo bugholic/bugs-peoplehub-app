@@ -14,11 +14,16 @@ export default function AppLayout() {
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="employee/[id]" />
         <Stack.Screen name="employee/new" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="punch" />
+        <Stack.Screen name="notifications" />
         <Stack.Screen name="org-chart" />
         <Stack.Screen name="structure" />
         <Stack.Screen name="organization" />
         <Stack.Screen name="organization-settings" />
         <Stack.Screen name="office-locations" />
+        <Stack.Screen name="shifts" />
+        <Stack.Screen name="leave/types" />
+        <Stack.Screen name="account" />
         <Stack.Screen name="holidays" />
         <Stack.Screen name="leave/apply" options={{ presentation: 'modal' }} />
         <Stack.Screen name="attendance/regularize" options={{ presentation: 'modal' }} />

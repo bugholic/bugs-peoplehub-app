@@ -1,10 +1,9 @@
-import { useAuth } from '@clerk/expo';
 import { createContext, useContext, useEffect, useMemo, useSyncExternalStore, type ReactNode } from 'react';
 
+import { useAuth } from '@/hooks/use-auth';
 import { registerBackgroundSync } from '@/lib/sync/background';
 import { syncEngine, warmupKeys, type SubmitOutcome, type SyncStatus } from '@/lib/sync/engine';
 import type { MutationKind, MutationPayloads, QueuedMutation } from '@/lib/sync/mutations';
-import { setTokenSource } from '@/lib/sync/transport';
 
 type SyncValue = {
   status: SyncStatus;
@@ -26,22 +25,17 @@ const subscribeEngine = (onChange: () => void) =>
   });
 
 /**
- * Binds the sync engine to the signed-in Clerk user + organization (the SQLite `owner`), keeps it running
+ * Binds the sync engine to the signed-in user + organization (the SQLite `owner`), keeps it running
  * while the app is open (network/foreground triggers, retry timer), warms the cache and registers the
  * background task. Must sit above MeProvider: /api/me itself is read from the local cache.
  */
 export function SyncProvider({ children }: { children: ReactNode }) {
-  const { isSignedIn, userId, orgId, getToken } = useAuth();
+  const { isSignedIn, userId, orgId } = useAuth();
   const owner = isSignedIn && userId && orgId ? `${userId}:${orgId}` : null;
 
   useEffect(() => {
-    setTokenSource(() => getToken());
-    return () => setTokenSource(null);
-  }, [getToken]);
-
-  useEffect(() => {
     if (!owner || !userId || !orgId) {
-      // Signed out or switching organization: stop syncing the previous account's queue with a token that no
+      // Signed out or switching organization: stop syncing the previous account's queue with a session that no
       // longer belongs to it. Its rows stay in SQLite and resume when that account is active again.
       syncEngine.clearIdentity().catch(() => undefined);
       return;

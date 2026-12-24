@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, type ReactNode } from 'react';
-import { useAuth } from '@clerk/expo';
 
+import { useAuth } from '@/hooks/use-auth';
 import { useLocalQuery } from '@/hooks/use-local-query';
 import { syncEngine } from '@/lib/sync/engine';
 import type { AuthSession, Me, Role, YearCycle } from '@/lib/types';
@@ -17,8 +17,12 @@ type MeValue = {
   /** The organization's year cycle and current cycle year; null until /api/me loads or on an older server. */
   yearCycle: YearCycle | null;
   role: Role;
+  /** Organization admin. Gate features with `can`, not with this: custom roles hold any mix of rights. */
   isAdmin: boolean;
-  isManager: boolean;
+  /** True when the person holds at least one of these permission keys (peoplehub/src/lib/permissions.ts). */
+  can: (...permissions: string[]) => boolean;
+  /** True when the organization's plan includes the module (peoplehub/src/lib/plans.ts). */
+  has: (module: string) => boolean;
   reload: () => void;
   refresh: () => void;
 };
@@ -56,7 +60,9 @@ export function MeProvider({ children }: { children: ReactNode }) {
       yearCycle: state.data?.yearCycle ?? null,
       role,
       isAdmin: role === 'ADMIN',
-      isManager: role === 'ADMIN' || role === 'MANAGER',
+      can: (...keys) => keys.some((key) => session?.permissions.includes(key)),
+      // Unknown until /api/me loads: show the module and let the API decide.
+      has: (module) => session?.plan?.modules.includes(module) ?? true,
       reload: state.reload,
       refresh: state.refresh,
     };

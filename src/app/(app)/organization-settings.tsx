@@ -1,6 +1,6 @@
 import * as ImagePicker from 'expo-image-picker';
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Alert, StyleSheet, View } from 'react-native';
 import { Button, Switch, Text } from 'react-native-paper';
 
 import { BannerImage } from '@/components/hero';
@@ -9,17 +9,23 @@ import {
   EmptyState,
   ErrorState,
   Field,
+  InfoRow,
   Loader,
   PrimaryButton,
   Row,
   Screen,
   SectionTitle,
+  SelectField,
   StackHeader,
 } from '@/components/ui';
+import { WeekOffEditor } from '@/components/week-off-editor';
 import { useOnlineApi } from '@/hooks/use-online-api';
 import { useLocalQuery } from '@/hooks/use-local-query';
 import { useMe } from '@/hooks/use-me';
 import { errorMessage } from '@/lib/api';
+import { cycleLabel, formatDate, todayIso } from '@/lib/dates';
+import { fileForm } from '@/lib/upload';
+import { MONTH_NAMES, cycleName, cycleRange, cycleYearOf } from '@/lib/year-cycle';
 import { useAppColors, radius, spacing } from '@/theme';
 import { useToast } from '@/components/toast';
 
@@ -29,13 +35,17 @@ type OrgSettings = {
   weekOff: string;
   calendarEnabled: boolean;
   bannerUrl: string | null;
+  yearStartMonth: number;
 };
+
+type CycleChange = { rowsUpdated: number; rowsCreated: number; grantChanges: number };
 
 export default function OrganizationSettingsScreen() {
   const colors = useAppColors();
   const api = useOnlineApi();
-  const { isAdmin, refresh: refreshMe } = useMe();
-  const settings = useLocalQuery<OrgSettings>('/api/organization', { enabled: isAdmin });
+  const { isAdmin, can, has, session, refresh: refreshMe } = useMe();
+  const allowed = can('org.structure') && has('settings');
+  const settings = useLocalQuery<OrgSettings>('/api/organization', { enabled: allowed });
 
   // Edits are layered over the fetched settings, so the form has no setState-in-effect sync.
   const [draft, setDraft] = useState<Partial<OrgSettings>>({});
@@ -47,6 +57,10 @@ export default function OrganizationSettingsScreen() {
   const timeZone = draft.timeZone ?? data?.timeZone ?? '';
   const weekOff = draft.weekOff ?? data?.weekOff ?? '';
   const calendarEnabled = draft.calendarEnabled ?? data?.calendarEnabled ?? false;
+  const savedStartMonth = data?.yearStartMonth ?? 1;
+  const startMonth = draft.yearStartMonth ?? savedStartMonth;
+  const cycleYear = cycleYearOf(todayIso(), startMonth);
+  const cycle = cycleRange(cycleYear, startMonth);
   const bannerUrl = draft.bannerUrl !== undefined ? draft.bannerUrl : (data?.bannerUrl ?? null);
 
   async function pickBanner() {
@@ -64,19 +78,9 @@ export default function OrganizationSettingsScreen() {
     if (result.canceled || !result.assets[0]) return;
     const asset = result.assets[0];
 
-    const body = new FormData();
-    body.append(
-      'file',
-      {
-        uri: asset.uri,
-        name: asset.fileName ?? `banner-${Date.now()}.jpg`,
-        type: asset.mimeType ?? 'image/jpeg',
-      } as unknown as Blob,
-    );
-
     setBusy('banner');
     try {
-      const res = await api<{ bannerUrl: string }>('/api/organization/banner', { method: 'PUT', form: body });
+      const res = await api<{ bannerUrl: string }>('/api/organization/banner', { method: 'PUT', form: fileForm(asset.uri) });
       setDraft((current) => ({ ...current, bannerUrl: res.bannerUrl }));
       refreshMe();
       toast.success('Banner updated');
@@ -111,6 +115,7 @@ export default function OrganizationSettingsScreen() {
       const res = await api<{ name: string }>('/api/organization/profile', {
         method: 'PATCH',
         body: { name: name.trim() },
+        invalidates: ['/api/organization', '/api/me'],
       });
       setDraft((current) => ({ ...current, name: res.name }));
       toast.success('Company name updated');
@@ -124,33 +129,62 @@ export default function OrganizationSettingsScreen() {
   async function patch(body: Partial<OrgSettings>, key: string, message: string) {
     setBusy(key);
     try {
-      const res = await api<OrgSettings>('/api/organization', { method: 'PATCH', body });
-      setDraft((current) => ({ ...current, ...res }));
-      toast.success(message);
+      const { cycleChange, ...saved } = await api<OrgSettings & { cycleChange?: CycleChange }>('/api/organization', {
+        method: 'PATCH',
+        body,
+        // The zone, week-off and year cycle change what most screens show.
+        invalidates: ['/api/organization', '/api/me', '/api/leave/', '/api/holidays', '/api/attendance', '/api/calendar'],
+      });
+      // Only the field just saved: other fields may hold edits that aren't saved yet.
+      const keys = Object.keys(body) as (keyof OrgSettings)[];
+      setDraft((current) => ({ ...current, ...Object.fromEntries(keys.map((field) => [field, saved[field]])) }));
+      toast.success(
+        cycleChange
+          ? `${message}. ${cycleChange.rowsUpdated} balance(s) updated, ${cycleChange.rowsCreated} created, ${cycleChange.grantChanges} joining-year grant(s) recalculated.`
+          : message,
+      );
+      return true;
     } catch (err) {
       toast.error(errorMessage(err));
+      return false;
     } finally {
       setBusy(null);
     }
   }
 
-  function setCalendarEnabled(value: boolean) {
+  async function setCalendarEnabled(value: boolean) {
     setDraft((current) => ({ ...current, calendarEnabled: value }));
-    patch({ calendarEnabled: value }, 'calendar', value ? 'Calendar enabled' : 'Calendar disabled');
+    const ok = await patch({ calendarEnabled: value }, 'calendar', value ? 'Calendar enabled' : 'Calendar disabled');
+    if (!ok) setDraft((current) => ({ ...current, calendarEnabled: !value }));
   }
 
-  if (!isAdmin) {
+  // The server re-keys every leave balance to the new cycle, so spell that out first (same text as the web).
+  function confirmCycle() {
+    Alert.alert(
+      `Switch the year cycle to ${cycleName(startMonth)}?`,
+      `Every leave balance is moved onto the new cycle: used days are recounted from approved leave, and the prorated grant in each employee's joining year is recalculated. Holiday lists, leave years and carry-forward follow it from now on. The current year becomes ${cycleLabel(cycleYear, startMonth)} (${formatDate(cycle.from)} – ${formatDate(cycle.to)}).`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Switch cycle',
+          onPress: () => void patch({ yearStartMonth: startMonth }, 'cycle', `Year cycle set to ${cycleName(startMonth)}`),
+        },
+      ],
+    );
+  }
+
+  if (!allowed) {
     return (
       <Screen>
-        <StackHeader title="Company settings" />
-        <EmptyState icon="lock-outline" title="Admins only" message="Only admins can change company branding and settings." />
+        <StackHeader title="Organization settings" />
+        <EmptyState icon="lock-outline" title="No access" message="You don't have permission to change organization settings." />
       </Screen>
     );
   }
 
   return (
     <Screen scroll bottomInset={spacing.xxxl}>
-      <StackHeader title="Company settings" />
+      <StackHeader title="Organization settings" />
 
       {settings.loading && !settings.data ? <Loader label="Loading settings…" /> : null}
       {settings.error ? <ErrorState error={settings.error} onRetry={settings.reload} /> : null}
@@ -184,13 +218,18 @@ export default function OrganizationSettingsScreen() {
             </Row>
           </Card>
 
-          <SectionTitle>Company name</SectionTitle>
-          <Card>
-            <Field label="Name" value={name} onChangeText={(value) => setDraft((current) => ({ ...current, name: value }))} />
-            <PrimaryButton onPress={saveName} loading={busy === 'name'} style={{ marginTop: spacing.md }} icon="content-save-outline">
-              Save name
-            </PrimaryButton>
-          </Card>
+          {/* Renaming is admin-only on the server; other org.structure holders don't get the form. */}
+          {isAdmin ? (
+            <>
+              <SectionTitle>Company name</SectionTitle>
+              <Card>
+                <Field label="Name" value={name} onChangeText={(value) => setDraft((current) => ({ ...current, name: value }))} />
+                <PrimaryButton onPress={saveName} loading={busy === 'name'} style={{ marginTop: spacing.md }} icon="content-save-outline">
+                  Save name
+                </PrimaryButton>
+              </Card>
+            </>
+          ) : null}
 
           <SectionTitle>Time zone</SectionTitle>
           <Card>
@@ -216,15 +255,9 @@ export default function OrganizationSettingsScreen() {
 
           <SectionTitle>Weekly off</SectionTitle>
           <Card>
-            <Field
-              label="Weekly off pattern"
-              value={weekOff}
-              onChangeText={(value) => setDraft((current) => ({ ...current, weekOff: value }))}
-              autoCapitalize="none"
-              placeholder="0,6"
-            />
+            <WeekOffEditor value={weekOff} onChange={(value) => setDraft((current) => ({ ...current, weekOff: value }))} />
             <Text variant="labelSmall" style={{ color: colors.ink3, marginTop: spacing.sm }}>
-              Days nobody works, e.g. &quot;0,6&quot; for Sunday and Saturday (0 = Sunday). Time worked on these days counts as overtime.
+              Days nobody works. Offices can override it under Office locations. Time worked on these days counts as overtime.
             </Text>
             <PrimaryButton
               onPress={() => patch({ weekOff }, 'weekoff', 'Weekly off saved')}
@@ -233,6 +266,29 @@ export default function OrganizationSettingsScreen() {
               icon="calendar-week-outline"
             >
               Save weekly off
+            </PrimaryButton>
+          </Card>
+
+          <SectionTitle>Year cycle</SectionTitle>
+          <Card>
+            <SelectField
+              label="Year starts in"
+              value={String(startMonth)}
+              options={MONTH_NAMES.map((month, index) => ({ value: String(index + 1), label: month, hint: cycleName(index + 1) }))}
+              onChange={(value) => setDraft((current) => ({ ...current, yearStartMonth: Number(value) }))}
+            />
+            <Text variant="labelSmall" style={{ color: colors.ink3, marginTop: spacing.sm }}>
+              Current year: {cycleLabel(cycleYear, startMonth)} ({formatDate(cycle.from)} – {formatDate(cycle.to)}). Leave
+              balances, carry-forward and holiday lists follow it.
+            </Text>
+            <PrimaryButton
+              onPress={confirmCycle}
+              loading={busy === 'cycle'}
+              disabled={startMonth === savedStartMonth}
+              style={{ marginTop: spacing.md }}
+              icon="calendar-sync-outline"
+            >
+              Save year cycle
             </PrimaryButton>
           </Card>
 
@@ -249,6 +305,10 @@ export default function OrganizationSettingsScreen() {
               </View>
               <Switch value={calendarEnabled} onValueChange={setCalendarEnabled} disabled={busy === 'calendar'} />
             </Row>
+          </Card>
+          <SectionTitle>Plan</SectionTitle>
+          <Card>
+            <InfoRow label="Plan" value={session?.plan?.planName ?? '—'} />
           </Card>
         </>
       ) : null}

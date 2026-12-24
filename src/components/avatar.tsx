@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Avatar as PaperAvatar, TouchableRipple, useTheme } from 'react-native-paper';
 
-import { useAuthToken } from '@/hooks/use-api';
+import { useAuth } from '@/hooks/use-auth';
 import { absoluteUrl } from '@/lib/api';
 
 export function initials(name: string): string {
@@ -27,20 +27,22 @@ export function Avatar({
   onPress?: () => void;
 }) {
   const theme = useTheme();
-  const token = useAuthToken();
+  const { authHeaders } = useAuth();
   const [failedUri, setFailedUri] = useState<string | null>(null);
   const uri = absoluteUrl(photoUrl);
-  const failed = Boolean(uri) && failedUri === uri;
+  // Keyed by session too: a photo refused with an old cookie is tried again with the new one.
+  const attempt = `${uri}|${authHeaders?.Cookie ?? ''}`;
+  const failed = Boolean(uri) && failedUri === attempt;
 
   const content =
     uri && !failed ? (
       <Image
-        source={{ uri, headers: token ? { Authorization: `Bearer ${token}` } : undefined }}
+        source={{ uri, headers: authHeaders }}
         style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: theme.colors.surfaceVariant }}
         contentFit="cover"
         transition={140}
         cachePolicy="memory-disk"
-        onError={() => setFailedUri(uri)}
+        onError={() => setFailedUri(attempt)}
       />
     ) : (
       <PaperAvatar.Text

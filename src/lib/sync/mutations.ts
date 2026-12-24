@@ -1,3 +1,4 @@
+import { estimateSegments } from '@/lib/leave';
 import type { LeaveBalances, LeaveRequest, Regularization, RemoteRequest } from '@/lib/types';
 
 /**
@@ -28,7 +29,26 @@ export type MutationPayloads = {
     /** Client-side estimate (weekdays); the server's own count replaces it after sync. */
     days: number;
   };
-  'leave.cancel': { id: string; days: number; previousStatus: LeaveRequest['status']; leaveTypeId: string };
+  /** One application over several leave types (POST with `parts`); the server decides it as a whole. */
+  'leave.applyCombined': {
+    fromDate: string;
+    toDate: string;
+    reason: string;
+    /** `leaveType` is display-only, for the optimistic rows. */
+    parts: { leaveTypeId: string; days: number; leaveType: { id: string; name: string; code: string } }[];
+    employee: Person;
+  };
+  /** The optional fields are missing on rows queued by older app versions. */
+  'leave.cancel': {
+    id: string;
+    days: number;
+    previousStatus: LeaveRequest['status'];
+    leaveTypeId: string;
+    /** Every part of a combined leave, for the balances; `id` is any one of them. */
+    parts?: { leaveTypeId: string; days: number; status: LeaveRequest['status'] }[];
+    employeeId?: string;
+    fromDate?: string;
+  };
   'leave.decide': { id: string; approve: boolean };
   'regularization.request': { date: string; checkIn: string; checkOut: string; reason: string; employee: Person };
   'regularization.decide': { id: string; approve: boolean };
@@ -71,7 +91,8 @@ function parseKey(key: string) {
 /** Optimistic rows carry this id until the server's own row replaces them. */
 export const localId = (mutationId: string) => `local:${mutationId}`;
 export const isLocalId = (id: string) => id.startsWith('local:');
-export const mutationIdOf = (id: string) => id.slice('local:'.length);
+/** Also accepts the ids of a combined leave's parts, `local:<mutation id>:<part>`. */
+export const mutationIdOf = (id: string) => id.split(':')[1];
 
 type Items<T> = { items: T[] };
 const isItems = <T,>(data: unknown): data is Items<T> =>
@@ -79,22 +100,35 @@ const isItems = <T,>(data: unknown): data is Items<T> =>
 const isBalances = (data: unknown): data is LeaveBalances =>
   Boolean(data && typeof data === 'object' && Array.isArray((data as LeaveBalances).balances));
 
-function adjustBalance(data: LeaveBalances, leaveTypeId: string, pendingDelta: number): LeaveBalances {
+function adjustBalance(
+  data: LeaveBalances,
+  leaveTypeId: string,
+  delta: number,
+  field: 'pending' | 'used' = 'pending',
+): LeaveBalances {
   return {
     ...data,
     balances: data.balances.map((balance) =>
       balance.leaveTypeId === leaveTypeId
         ? {
             ...balance,
-            pending: Math.max(0, balance.pending + pendingDelta),
-            available: balance.paid ? balance.available - pendingDelta : balance.available,
+            [field]: Math.max(0, balance[field] + delta),
+            available: balance.paid ? balance.available - delta : balance.available,
           }
         : balance,
     ),
   };
 }
 
-function decideOverlay<T extends { id: string; status: string }>(
+/** False for a colleague's balances, or a year cycle the leave doesn't start in. */
+function balancesCover(data: LeaveBalances, employeeId?: string, fromDate?: string): boolean {
+  if (employeeId && data.employeeId && data.employeeId !== employeeId) return false;
+  const { cycle } = data as LeaveBalances & { cycle?: { from?: string; to?: string } };
+  if (!fromDate || !cycle?.from || !cycle.to) return true;
+  return fromDate >= cycle.from && fromDate <= cycle.to;
+}
+
+function decideOverlay<T extends { id: string; status: string; groupId?: string | null }>(
   listPath: string,
   key: string,
   data: unknown,
@@ -102,12 +136,16 @@ function decideOverlay<T extends { id: string; status: string }>(
 ): unknown {
   const { path, params } = parseKey(key);
   if (path !== listPath || !isItems<T>(data)) return data;
+  // Deciding one part of a combined leave decides every pending part.
+  const groupId = data.items.find((item) => item.id === payload.id)?.groupId;
+  const decided = (item: T) =>
+    item.id === payload.id || Boolean(groupId && item.groupId === groupId && item.status === 'PENDING');
   // A "pending only" list drops the decided item; other lists show its new status.
   if (params.get('status') === 'PENDING') {
-    return { ...data, items: data.items.filter((item) => item.id !== payload.id) };
+    return { ...data, items: data.items.filter((item) => !decided(item)) };
   }
   const status = payload.approve ? 'APPROVED' : 'REJECTED';
-  return { ...data, items: data.items.map((item) => (item.id === payload.id ? { ...item, status } : item)) };
+  return { ...data, items: data.items.map((item) => (decided(item) ? { ...item, status } : item)) };
 }
 
 const definitions: { [K in MutationKind]: Definition<K> } = {
@@ -122,7 +160,9 @@ const definitions: { [K in MutationKind]: Definition<K> } = {
     overlay: (key, data, m) => {
       const { path, params } = parseKey(key);
       const p = m.payload;
-      if (path === '/api/leave/balances' && isBalances(data)) return adjustBalance(data, p.leaveTypeId, p.days);
+      if (path === '/api/leave/balances' && isBalances(data)) {
+        return balancesCover(data, p.employee.id, p.fromDate) ? adjustBalance(data, p.leaveTypeId, p.days) : data;
+      }
       if (path !== '/api/leave/requests' || params.get('scope') !== 'mine' || !isItems<LeaveRequest>(data)) return data;
       const row: LeaveRequest = {
         id: localId(m.id),
@@ -132,6 +172,7 @@ const definitions: { [K in MutationKind]: Definition<K> } = {
         toDate: p.toDate,
         dayPart: p.dayPart,
         days: p.days,
+        groupId: null,
         reason: p.reason,
         status: 'PENDING',
         approver: null,
@@ -142,18 +183,73 @@ const definitions: { [K in MutationKind]: Definition<K> } = {
       return { ...data, items: [row, ...data.items] };
     },
   },
+  'leave.applyCombined': {
+    label: (p) => `Combined leave: ${p.parts.map((part) => part.leaveType.name).join(' + ')}, ${p.fromDate} to ${p.toDate}`,
+    request: (p) => ({
+      method: 'POST',
+      path: '/api/leave/requests',
+      body: {
+        fromDate: p.fromDate,
+        toDate: p.toDate,
+        reason: p.reason,
+        parts: p.parts.map(({ leaveTypeId, days }) => ({ leaveTypeId, days })),
+      },
+    }),
+    invalidates: ['/api/leave/requests', '/api/leave/balances', '/api/attendance?'],
+    overlay: (key, data, m) => {
+      const { path, params } = parseKey(key);
+      const p = m.payload;
+      if (path === '/api/leave/balances' && isBalances(data)) {
+        if (!balancesCover(data, p.employee.id, p.fromDate)) return data;
+        return p.parts.reduce((next, part) => adjustBalance(next, part.leaveTypeId, part.days), data);
+      }
+      if (path !== '/api/leave/requests' || params.get('scope') !== 'mine' || !isItems<LeaveRequest>(data)) return data;
+      const rows = estimateSegments(p.fromDate, p.toDate, p.parts).map(
+        (part, index): LeaveRequest => ({
+          id: `${localId(m.id)}:${index}`,
+          employee: p.employee,
+          leaveType: part.leaveType,
+          fromDate: part.fromDate,
+          toDate: part.toDate,
+          dayPart: 'FULL',
+          days: part.days,
+          groupId: localId(m.id),
+          reason: p.reason,
+          status: 'PENDING',
+          approver: null,
+          decisionNote: null,
+          decidedAt: null,
+          createdAt: new Date(m.createdAt).toISOString(),
+        }),
+      );
+      return { ...data, items: [...rows, ...data.items] };
+    },
+  },
   'leave.cancel': {
     label: () => 'Cancel leave request',
     request: (p) => ({ method: 'POST', path: `/api/leave/requests/${p.id}/cancel` }),
     invalidates: ['/api/leave/requests', '/api/leave/balances', '/api/attendance?'],
     overlay: (key, data, m) => {
-      const { path } = parseKey(key);
+      const { path, params } = parseKey(key);
       const p = m.payload;
       if (path === '/api/leave/balances' && isBalances(data)) {
-        return p.previousStatus === 'PENDING' ? adjustBalance(data, p.leaveTypeId, -p.days) : data;
+        if (!balancesCover(data, p.employeeId, p.fromDate)) return data;
+        const parts = p.parts ?? [{ leaveTypeId: p.leaveTypeId, days: p.days, status: p.previousStatus }];
+        // Pending days are only reserved; approved ones were already deducted as used.
+        return parts.reduce((next, part) => {
+          if (part.status !== 'PENDING' && part.status !== 'APPROVED') return next;
+          return adjustBalance(next, part.leaveTypeId, -part.days, part.status === 'PENDING' ? 'pending' : 'used');
+        }, data);
       }
       if (path !== '/api/leave/requests' || !isItems<LeaveRequest>(data)) return data;
-      return { ...data, items: data.items.map((item) => (item.id === p.id ? { ...item, status: 'CANCELLED' } : item)) };
+      const groupId = data.items.find((item) => item.id === p.id)?.groupId;
+      const cancelled = (item: LeaveRequest) =>
+        item.id === p.id ||
+        Boolean(groupId && item.groupId === groupId && (item.status === 'PENDING' || item.status === 'APPROVED'));
+      // A list of one status (approvals) no longer holds it; the others show it as cancelled.
+      const only = params.get('status');
+      if (only && only !== 'CANCELLED') return { ...data, items: data.items.filter((item) => !cancelled(item)) };
+      return { ...data, items: data.items.map((item) => (cancelled(item) ? { ...item, status: 'CANCELLED' } : item)) };
     },
   },
   'leave.decide': {
@@ -233,17 +329,4 @@ export function applyOverlays(key: string, data: unknown, mutations: readonly Qu
     if (overlay) next = overlay(key, next, mutation);
   }
   return next;
-}
-
-/** Leave-day estimate for the optimistic row: weekdays in the range, or 0.5 for a half day. */
-export function estimateLeaveDays(fromDate: string, toDate: string, dayPart: 'FULL' | 'FIRST_HALF' | 'SECOND_HALF') {
-  if (dayPart !== 'FULL') return 0.5;
-  const start = new Date(`${fromDate}T00:00:00Z`);
-  const end = new Date(`${toDate}T00:00:00Z`);
-  let days = 0;
-  for (let d = start; d <= end; d = new Date(d.getTime() + 86_400_000)) {
-    const weekday = d.getUTCDay();
-    if (weekday !== 0 && weekday !== 6) days += 1;
-  }
-  return days;
 }

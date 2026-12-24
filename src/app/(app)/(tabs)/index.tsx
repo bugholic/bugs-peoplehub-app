@@ -1,4 +1,3 @@
-import { useOrganization } from '@clerk/expo';
 import { router } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
@@ -7,8 +6,10 @@ import { Button, Icon, Text } from 'react-native-paper';
 import { Avatar } from '@/components/avatar';
 import { CalendarCard } from '@/components/calendar-card';
 import { HeroSheetScreen } from '@/components/hero';
-import { PunchCard } from '@/components/punch-card';
-import { Card, ErrorState, Loader, Row, Screen, SectionTitle, StatTile } from '@/components/ui';
+import { DeskSetupScreen } from '@/components/office-scene';
+import { PoliciesCard, POLICIES_KEY } from '@/components/policies-card';
+import { PunchCard, punchMessage } from '@/components/punch-card';
+import { Card, Divider, ErrorState, Notice, Row, Screen, SectionTitle, StatTile } from '@/components/ui';
 import { SyncStatus } from '@/components/sync-status';
 import { useLocalQuery } from '@/hooks/use-local-query';
 import { useMe } from '@/hooks/use-me';
@@ -16,7 +17,7 @@ import { usePunchSync } from '@/hooks/use-punch-sync';
 import { errorMessage } from '@/lib/api';
 import { applyPendingPunches } from '@/lib/punch-overlay';
 import { syncEngine } from '@/lib/sync/engine';
-import { currentMonth, formatDate, formatMinutes, formatTime, greeting, todayIso } from '@/lib/dates';
+import { currentMonth, formatDate, formatMinutes, formatTime, greeting, isoToDate, todayIso } from '@/lib/dates';
 import type {
   AttendanceMonth,
   CalendarFeed,
@@ -31,27 +32,34 @@ import { useToast } from '@/components/toast';
 
 export default function HomeScreen() {
   const colors = useAppColors();
-  const { employee, session, organization, shift, loading, error, refresh: refreshMe } = useMe();
-  const { organization: clerkOrg } = useOrganization();
+  const { employee, session, organization, shift, has, loading, error, refresh: refreshMe } = useMe();
   const employeeId = session?.employeeId;
   const month = currentMonth();
   const today = todayIso();
+  const hasAttendance = has('attendance');
+  const hasLeave = has('leave');
+  const hasTeam = hasAttendance || hasLeave;
 
   // Every card reads the phone's SQLite cache; the sync engine keeps it fresh in the background.
-  const attendance = useLocalQuery<AttendanceMonth>(`/api/attendance?month=${month}`, { enabled: Boolean(employeeId) });
+  const attendance = useLocalQuery<AttendanceMonth>(`/api/attendance?month=${month}`, {
+    enabled: Boolean(employeeId) && hasAttendance,
+  });
   const balances = useLocalQuery<LeaveBalances>('/api/leave/balances', {
-    enabled: Boolean(employeeId),
+    enabled: Boolean(employeeId) && hasLeave,
   });
   const holidays = useLocalQuery<{ items: Holiday[] }>('/api/holidays', {
-    enabled: Boolean(employeeId),
+    enabled: Boolean(employeeId) && hasLeave,
   });
   const calendar = useLocalQuery<CalendarFeed>('/api/calendar', { enabled: Boolean(employeeId) });
-  const department = useLocalQuery<DepartmentStatus>('/api/attendance/department', { enabled: Boolean(employeeId) });
+  const department = useLocalQuery<DepartmentStatus>('/api/attendance/department', {
+    enabled: Boolean(employeeId) && hasTeam,
+  });
   const reports = useLocalQuery<ReportsStatus>('/api/attendance/reports', {
-    enabled: Boolean(employeeId) && Boolean(employee?.directReports),
+    enabled: Boolean(employeeId) && hasTeam && Boolean(employee?.directReports),
   });
 
   const [punching, setPunching] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
   const toast = useToast();
   const sync = usePunchSync();
 
@@ -61,41 +69,19 @@ export default function HomeScreen() {
   const todayDay = useMemo(() => applyPendingPunches(serverToday, sync.pending), [serverToday, sync.pending]);
   const isOpen = Boolean(todayDay?.openSince);
 
-  // A queued punch reached the server: fold its result into the month in the same tick the outbox row disappears.
-  const { mutate: mutateAttendance, refresh: refreshAttendance } = attendance;
+  // A queued punch reached the server. The engine has already written it into the cached month; refetch the rest.
+  const { refresh: refreshAttendance } = attendance;
   const { reload: reloadDepartment } = department;
   const { reload: reloadReports } = reports;
   const { subscribe } = sync;
   useEffect(
     () =>
-      subscribe((log) => {
-        mutateAttendance((current) =>
-          current
-            ? {
-                ...current,
-                days: current.days.map((day) =>
-                  day.date === log.date
-                    ? {
-                        ...day,
-                        status: 'PRESENT',
-                        checkIn: log.checkIn,
-                        checkOut: log.checkOut,
-                        workedMinutes: log.workedMinutes,
-                        workMode: log.workMode,
-                        openSince: log.openSince,
-                        sessions: log.sessions,
-                        remoteStatus: log.remoteRequest?.status ?? day.remoteStatus,
-                      }
-                    : day,
-                ),
-              }
-            : current,
-        );
+      subscribe(() => {
         refreshAttendance();
         reloadDepartment();
         reloadReports();
       }),
-    [subscribe, mutateAttendance, refreshAttendance, reloadDepartment, reloadReports],
+    [subscribe, refreshAttendance, reloadDepartment, reloadReports],
   );
 
   const upcoming = useMemo(
@@ -120,6 +106,7 @@ export default function HomeScreen() {
 
   async function punch() {
     setPunching(true);
+    setNotice(null);
     try {
       const wasOpen = isOpen;
       const outcome = await sync.punch(wasOpen ? 'check-out' : 'check-in');
@@ -127,10 +114,10 @@ export default function HomeScreen() {
         toast.error(outcome.error);
       } else if (outcome.status === 'queued') {
         toast.info(
-          wasOpen ? 'Check-out saved on this phone. It will sync when you are back online.' : 'Check-in saved on this phone. It will sync when you are back online.',
+          `${wasOpen ? 'Check-out' : 'Check-in'} saved. It will sync when you're online.`,
         );
-      } else {
-        toast.success(wasOpen ? 'Checked out. Have a good one.' : 'Checked in. Timer is running.');
+      } else if (outcome.status === 'synced') {
+        setNotice(punchMessage(wasOpen ? 'check-out' : 'check-in', outcome.log));
       }
     } catch (err) {
       toast.error(errorMessage(err));
@@ -152,11 +139,7 @@ export default function HomeScreen() {
   }
 
   if (loading && !employee) {
-    return (
-      <Screen>
-        <Loader label="Loading your workspace…" />
-      </Screen>
-    );
+    return <DeskSetupScreen />;
   }
   if (error && !employee) {
     return (
@@ -166,8 +149,18 @@ export default function HomeScreen() {
     );
   }
 
-  const name = employee ? `${employee.firstName} ${employee.lastName}`.trim() : 'there';
+  const name = employee ? `${employee.firstName} ${employee.lastName}`.trim() : (session?.name ?? 'there');
   const first = name.split(' ')[0] || 'there';
+  const actions: { icon: string; label: string; onPress: () => void }[] = [
+    ...(hasLeave ? [{ icon: 'beach', label: 'Apply leave', onPress: () => router.push('/leave/apply') }] : []),
+    ...(hasAttendance
+      ? [{ icon: 'clock-outline', label: 'Regularize', onPress: () => router.push('/attendance/regularize') }]
+      : []),
+    ...(has('employees')
+      ? [{ icon: 'account-group-outline', label: 'Directory', onPress: () => router.push('/people') }]
+      : []),
+    ...(has('org_chart') ? [{ icon: 'sitemap-outline', label: 'Org chart', onPress: () => router.push('/org-chart') }] : []),
+  ];
   const refreshing =
     attendance.refreshing ||
     balances.refreshing ||
@@ -180,7 +173,7 @@ export default function HomeScreen() {
   return (
     <HeroSheetScreen
       bannerUrl={organization?.bannerUrl}
-      company={clerkOrg?.name ?? 'PeoplesHub'}
+      company={organization?.name ?? 'PeoplesHub'}
       greeting={greeting()}
       title={`Hi, ${first}`}
       subtitle={
@@ -200,12 +193,18 @@ export default function HomeScreen() {
       }
       refreshing={refreshing}
       onRefresh={() => {
-        attendance.refresh();
-        balances.refresh();
-        holidays.refresh();
-        calendar.refresh();
-        department.refresh();
-        reports.refresh();
+        // refresh() ignores a query's `enabled`, so skip what this person's modules don't show.
+        if (employeeId) {
+          if (hasAttendance) attendance.refresh();
+          if (hasLeave) {
+            balances.refresh();
+            holidays.refresh();
+          }
+          if (hasTeam) department.refresh();
+          if (hasTeam && employee?.directReports) reports.refresh();
+          calendar.refresh();
+          syncEngine.fetchResource(POLICIES_KEY).catch(() => undefined);
+        }
         refreshMe();
       }}
       bottomInset={120}
@@ -216,185 +215,197 @@ export default function HomeScreen() {
             No employee record yet
           </Text>
           <Text variant="bodySmall" style={{ color: colors.ink2, marginTop: 4 }}>
-            Your Clerk account is signed in, but PeoplesHub could not match it to an employee. Ask an admin to add your
-            email to the directory, then pull to refresh.
+            Your account is signed in, but PeoplesHub could not match it to an employee. Ask an admin to add your email to
+            the directory, then pull to refresh.
           </Text>
         </Card>
       ) : (
         <>
-          <PunchCard
-            day={todayDay}
-            shift={shift}
-            busy={punching}
-            onPunch={punch}
-            pendingCount={sync.pending.length}
-            failed={sync.failed}
-            onSyncNow={sync.syncNow}
-            onDismissFailed={sync.dismissFailed}
-          />
+          {hasAttendance ? (
+            <PunchCard
+              day={todayDay}
+              shift={shift}
+              busy={punching}
+              notice={notice}
+              onPunch={punch}
+              pendingCount={sync.pending.length}
+              failed={sync.failed}
+              onSyncNow={sync.syncNow}
+              onDismissFailed={sync.dismissFailed}
+            />
+          ) : null}
           <SyncStatus style={{ marginTop: spacing.md }} />
 
-          <SectionTitle>Quick actions</SectionTitle>
-          <Row gap={spacing.md}>
-            <QuickAction icon="beach" label="Apply leave" onPress={() => router.push('/leave/apply')} />
-            <QuickAction icon="calendar-edit" label="Regularize" onPress={() => router.push('/attendance/regularize')} />
-          </Row>
-          <Row gap={spacing.md} style={{ marginTop: spacing.md }}>
-            <QuickAction icon="account-group-outline" label="Directory" onPress={() => router.push('/people')} />
-            <QuickAction icon="sitemap-outline" label="Org chart" onPress={() => router.push('/org-chart')} />
-          </Row>
-
-          <SectionTitle>This month</SectionTitle>
-          {attendance.error ? (
-            <Card>
-              <Text variant="bodySmall" style={{ color: colors.ink2 }}>
-                {errorMessage(attendance.error)}
-              </Text>
-            </Card>
-          ) : (
+          {actions.length > 0 ? (
             <>
-              <Row gap={spacing.md}>
-                <StatTile
-                  label="Present"
-                  value={String(attendance.data?.summary.present ?? 0)}
-                  icon="check-decagram-outline"
-                  tone="green"
-                />
-                <StatTile
-                  label="Absent"
-                  value={String(attendance.data?.summary.absent ?? 0)}
-                  icon="close-octagon-outline"
-                  tone="rose"
-                />
-              </Row>
-              <Row gap={spacing.md} style={{ marginTop: spacing.md }}>
-                <StatTile label="Leave" value={String(attendance.data?.summary.leave ?? 0)} icon="beach" tone="brand" />
-                <StatTile
-                  label="Worked"
-                  value={formatMinutes(attendance.data?.summary.workedMinutes ?? 0)}
-                  icon="timer-outline"
-                  tone="amber"
-                />
-              </Row>
+              <SectionTitle>Quick actions</SectionTitle>
+              <View style={styles.grid}>
+                {actions.map((action) => (
+                  <QuickAction key={action.label} {...action} />
+                ))}
+              </View>
             </>
-          )}
+          ) : null}
 
-          <SectionTitle
-            action={
-              <Text variant="labelMedium" style={{ color: colors.brandInk }} onPress={() => router.push('/org-chart')}>
-                View all
-              </Text>
-            }
-          >
-            {team.title}
-          </SectionTitle>
-          <TeamCard title={team.title} subtitle={team.subtitle} members={team.members} loading={department.loading} />
+          {hasAttendance && (attendance.data || attendance.error) ? (
+            <>
+              <SectionTitle>This month</SectionTitle>
+              {attendance.data ? (
+                <View style={{ gap: spacing.md }}>
+                  <Row gap={spacing.md}>
+                    <StatTile label="Present" value={String(attendance.data.summary.present)} icon="check-circle-outline" tone="green" />
+                    <StatTile label="Absent" value={String(attendance.data.summary.absent)} icon="close-circle-outline" tone="rose" />
+                  </Row>
+                  <Row gap={spacing.md}>
+                    <StatTile label="Leave" value={String(attendance.data.summary.leave)} icon="beach" tone="brand" />
+                    <StatTile
+                      label="Worked"
+                      value={formatMinutes(attendance.data.summary.workedMinutes)}
+                      icon="timer-outline"
+                      tone="amber"
+                    />
+                  </Row>
+                </View>
+              ) : (
+                <Notice>{errorMessage(attendance.error)}</Notice>
+              )}
+            </>
+          ) : null}
 
-          {calendar.data && calendar.data.status !== 'declined' ? (
+          {hasTeam ? (
+            <>
+              <SectionTitle
+                action={has('org_chart') ? <SectionLink label="View all" onPress={() => router.push('/org-chart')} /> : undefined}
+              >
+                {team.title}
+              </SectionTitle>
+              <TeamCard title={team.title} subtitle={team.subtitle} members={team.members} loading={department.loading} />
+            </>
+          ) : null}
+
+          {calendar.data && calendar.data.status !== 'declined' && calendar.data.status !== 'disabled' ? (
             <>
               <SectionTitle>Upcoming events</SectionTitle>
               <CalendarCard calendar={calendar} />
             </>
           ) : calendar.data?.status === 'declined' ? (
-            <Card style={{ marginTop: spacing.lg }}>
-              <Row style={{ justifyContent: 'space-between' }}>
-                <View style={{ flex: 1 }}>
-                  <Text variant="titleSmall" style={{ color: colors.ink }}>
-                    Your calendar is hidden
-                  </Text>
-                  <Text variant="bodySmall" style={{ color: colors.ink2, marginTop: 2 }}>
-                    Show your Google Calendar meetings here.
-                  </Text>
-                </View>
-                <Button mode="contained-tonal" compact onPress={showCalendar}>
-                  Show
-                </Button>
-              </Row>
-            </Card>
-          ) : null}
-
-          <SectionTitle
-            action={
-              <Text variant="labelMedium" style={{ color: colors.brandInk }} onPress={() => router.push('/leave')}>
-                All balances
-              </Text>
-            }
-          >
-            Leave balances
-          </SectionTitle>
-          {balances.data ? (
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.md }}>
-              {balances.data.balances.map((balance) => (
-                <Card key={balance.leaveTypeId} style={styles.balanceCard}>
-                  <View style={styles.balanceTop}>
-                    <View style={[styles.codeChip, { backgroundColor: colors.brandSoft }]}>
-                      <Text variant="labelSmall" style={{ color: colors.brandInk }}>
-                        {balance.code}
-                      </Text>
-                    </View>
-                    <Text variant="headlineSmall" style={{ color: colors.ink }}>
-                      {balance.available}
+            <>
+              <SectionTitle>Upcoming events</SectionTitle>
+              <Card>
+                <Row style={{ justifyContent: 'space-between' }}>
+                  <View style={{ flex: 1 }}>
+                    <Text variant="titleSmall" style={{ color: colors.ink }}>
+                      Your calendar is hidden
+                    </Text>
+                    <Text variant="bodySmall" style={{ color: colors.ink2, marginTop: 2 }}>
+                      Show your Google Calendar meetings here.
                     </Text>
                   </View>
-                  <Text variant="bodySmall" style={{ color: colors.ink2 }} numberOfLines={1}>
-                    {balance.name}
-                  </Text>
-                  <Text variant="labelSmall" style={{ color: colors.ink3, marginTop: 2 }}>
-                    of {balance.granted} days
+                  <Button mode="contained-tonal" compact onPress={showCalendar}>
+                    Show
+                  </Button>
+                </Row>
+              </Card>
+            </>
+          ) : null}
+
+          {hasLeave && balances.data ? (
+            <>
+              <SectionTitle action={<SectionLink label="All balances" onPress={() => router.push('/leave')} />}>
+                Leave balances
+              </SectionTitle>
+              {balances.data.balances.length === 0 ? (
+                <Card>
+                  <Text variant="bodySmall" style={{ color: colors.ink3 }}>
+                    No leave types configured yet.
                   </Text>
                 </Card>
-              ))}
-            </ScrollView>
-          ) : (
-            <Card>
-              <Text variant="bodySmall" style={{ color: colors.ink3 }}>
-                No leave types configured yet.
-              </Text>
-            </Card>
-          )}
+              ) : (
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  style={styles.balances}
+                  contentContainerStyle={styles.balancesContent}
+                >
+                  {balances.data.balances.map((balance) => (
+                    <Card key={balance.leaveTypeId} style={styles.balanceCard}>
+                      <View style={styles.balanceTop}>
+                        <View style={[styles.codeChip, { backgroundColor: colors.brandSoft }]}>
+                          <Text variant="labelSmall" style={{ color: colors.brandInk }}>
+                            {balance.code}
+                          </Text>
+                        </View>
+                        <Text variant="headlineSmall" style={{ color: colors.ink }}>
+                          {balance.unlimited ? '∞' : balance.available}
+                        </Text>
+                      </View>
+                      <Text variant="bodySmall" style={{ color: colors.ink3 }} numberOfLines={1}>
+                        {balance.name}
+                      </Text>
+                      <Text variant="labelSmall" style={{ color: colors.ink3, marginTop: 2 }}>
+                        {balance.unlimited ? 'Unlimited' : `of ${balance.granted} days`}
+                      </Text>
+                    </Card>
+                  ))}
+                </ScrollView>
+              )}
+            </>
+          ) : null}
 
-          <SectionTitle
-            action={
-              <Text variant="labelMedium" style={{ color: colors.brandInk }} onPress={() => router.push('/holidays')}>
-                Calendar
-              </Text>
-            }
-          >
-            Upcoming holidays
-          </SectionTitle>
-          <Card padded={false}>
-            {upcoming.length === 0 ? (
-              <Text variant="bodySmall" style={{ color: colors.ink3, padding: spacing.lg }}>
-                No holidays left this year.
-              </Text>
-            ) : (
-              upcoming.map((holiday, index) => (
-                <View key={holiday.id}>
-                  {index > 0 ? <View style={[styles.hairline, { backgroundColor: colors.line }]} /> : null}
-                  <View style={styles.holidayRow}>
-                    <View style={[styles.dateChip, { backgroundColor: colors.surface2 }]}>
-                      <Text variant="labelSmall" style={{ color: colors.ink2 }}>
-                        {formatDate(holiday.date).slice(0, 6)}
-                      </Text>
+          {hasLeave ? (
+            <>
+              <SectionTitle action={<SectionLink label="Calendar" onPress={() => router.push('/holidays')} />}>
+                Upcoming holidays
+              </SectionTitle>
+              <Card padded={false}>
+                {upcoming.length === 0 ? (
+                  <Text variant="bodySmall" style={{ color: colors.ink3, padding: spacing.lg }}>
+                    {holidays.loading ? 'Loading…' : 'No holidays left this year.'}
+                  </Text>
+                ) : (
+                  upcoming.map((holiday, index) => (
+                    <View key={holiday.id}>
+                      {index > 0 ? <Divider inset={spacing.lg} /> : null}
+                      <View style={styles.holidayRow}>
+                        <View style={[styles.dateChip, { backgroundColor: colors.surface2 }]}>
+                          <Text variant="labelSmall" style={{ color: colors.ink3 }}>
+                            {formatDate(holiday.date).slice(0, 6)}
+                          </Text>
+                        </View>
+                        <View style={{ flex: 1, minWidth: 0 }}>
+                          <Text variant="bodyMedium" style={{ color: colors.ink }} numberOfLines={1}>
+                            {holiday.name}
+                          </Text>
+                          <Text variant="labelSmall" style={{ color: colors.ink3, marginTop: 2 }}>
+                            {weekdayLong(holiday.date)}
+                          </Text>
+                        </View>
+                        <Icon source="party-popper" size={18} color={colors.ink3} />
+                      </View>
                     </View>
-                    <View style={{ flex: 1 }}>
-                      <Text variant="bodyLarge" style={{ color: colors.ink }}>
-                        {holiday.name}
-                      </Text>
-                      <Text variant="labelSmall" style={{ color: colors.ink3, marginTop: 1 }}>
-                        {holiday.location?.name ?? 'All locations'}
-                      </Text>
-                    </View>
-                    <Icon source="party-popper" size={18} color={colors.ink3} />
-                  </View>
-                </View>
-              ))
-            )}
-          </Card>
+                  ))
+                )}
+              </Card>
+            </>
+          ) : null}
+
+          <SectionTitle>Policies</SectionTitle>
+          <PoliciesCard />
         </>
       )}
-
     </HeroSheetScreen>
+  );
+}
+
+const weekdayLong = (iso: string) =>
+  new Intl.DateTimeFormat('en-GB', { weekday: 'long', timeZone: 'UTC' }).format(isoToDate(iso));
+
+function SectionLink({ label, onPress }: { label: string; onPress: () => void }) {
+  const colors = useAppColors();
+  return (
+    <Text variant="labelMedium" accessibilityRole="link" onPress={onPress} suppressHighlighting style={{ color: colors.brandInk }}>
+      {label}
+    </Text>
   );
 }
 
@@ -444,32 +455,34 @@ function TeamCard({
           No one else here yet.
         </Text>
       ) : (
-        members.map((member, index) => {
-          const tone = PRESENCE[member.status];
-          const dot = tone.tone === 'good' ? colors.good : tone.tone === 'warn' ? colors.warn : colors.ink3;
-          return (
-            <View key={member.id}>
-              {index > 0 ? <View style={[styles.hairline, { backgroundColor: colors.line }]} /> : null}
-              <Row gap={spacing.md} style={styles.presenceRow}>
-                <Avatar name={member.name} photoUrl={member.photoUrl} size={36} onPress={() => router.push(`/employee/${member.id}`)} />
-                <View style={{ flex: 1 }}>
-                  <Text variant="bodyMedium" style={{ color: colors.ink }} numberOfLines={1}>
-                    {member.name}
-                  </Text>
-                  <Text variant="labelSmall" style={{ color: colors.ink3 }} numberOfLines={1}>
-                    {member.designation ?? tone.label}
-                  </Text>
-                </View>
-                <Row gap={6}>
-                  <View style={[styles.dot, { backgroundColor: dot }]} />
-                  <Text variant="labelSmall" style={{ color: dot }}>
-                    {member.status === 'IN' && member.since ? formatTime(member.since) : tone.label}
-                  </Text>
+        <ScrollView nestedScrollEnabled showsVerticalScrollIndicator={false} style={styles.teamList}>
+          {members.map((member, index) => {
+            const tone = PRESENCE[member.status];
+            const dot = tone.tone === 'good' ? '#10b981' : tone.tone === 'warn' ? '#f59e0b' : `${colors.ink3}66`;
+            return (
+              <View key={member.id}>
+                {index > 0 ? <Divider /> : null}
+                <Row gap={spacing.md} style={styles.presenceRow}>
+                  <Avatar name={member.name} photoUrl={member.photoUrl} size={36} onPress={() => router.push(`/employee/${member.id}`)} />
+                  <View style={{ flex: 1 }}>
+                    <Text variant="bodyMedium" style={{ color: colors.ink }} numberOfLines={1}>
+                      {member.name}
+                    </Text>
+                    <Text variant="labelSmall" style={{ color: colors.ink3 }} numberOfLines={1}>
+                      {member.designation ?? tone.label}
+                    </Text>
+                  </View>
+                  <Row gap={6}>
+                    <View style={[styles.dot, { backgroundColor: dot }]} />
+                    <Text variant="labelSmall" style={{ color: colors.ink3 }}>
+                      {member.status === 'IN' && member.since ? formatTime(member.since) : tone.label}
+                    </Text>
+                  </Row>
                 </Row>
-              </Row>
-            </View>
-          );
-        })
+              </View>
+            );
+          })}
+        </ScrollView>
       )}
     </Card>
   );
@@ -478,7 +491,7 @@ function TeamCard({
 function QuickAction({ icon, label, onPress }: { icon: string; label: string; onPress: () => void }) {
   const colors = useAppColors();
   return (
-    <Card onPress={onPress} style={{ flex: 1 }} padded={false}>
+    <Card onPress={onPress} style={styles.action} padded={false}>
       <View style={{ padding: spacing.lg, gap: spacing.sm }}>
         <View style={[styles.actionIcon, { backgroundColor: colors.surface2 }]}>
           <Icon source={icon} size={20} color={colors.brandInk} />
@@ -492,13 +505,18 @@ function QuickAction({ icon, label, onPress }: { icon: string; label: string; on
 }
 
 const styles = StyleSheet.create({
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md },
+  // Two per row; a lone last one keeps its half width, as in the web grid.
+  action: { flexBasis: '45%', flexGrow: 1, maxWidth: '50%' },
+  balances: { marginHorizontal: -spacing.lg },
+  balancesContent: { gap: spacing.md, paddingHorizontal: spacing.lg },
+  teamList: { maxHeight: 320 },
   balanceCard: { width: 148 },
   balanceTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 },
   codeChip: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: radius.pill },
-  actionIcon: { width: 38, height: 38, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
+  actionIcon: { width: 40, height: 40, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center' },
   holidayRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.lg },
-  dateChip: { paddingHorizontal: 8, paddingVertical: 6, borderRadius: 10, minWidth: 58, alignItems: 'center' },
-  hairline: { height: StyleSheet.hairlineWidth, marginLeft: spacing.lg },
+  dateChip: { paddingHorizontal: 8, paddingVertical: 6, borderRadius: radius.md, minWidth: 58, alignItems: 'center' },
   teamHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.lg, paddingBottom: spacing.sm },
   presenceRow: { paddingHorizontal: spacing.lg, paddingVertical: spacing.sm },
   dot: { width: 7, height: 7, borderRadius: 4 },

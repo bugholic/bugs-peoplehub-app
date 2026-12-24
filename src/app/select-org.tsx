@@ -1,135 +1,154 @@
-import { useClerk, useOrganizationList } from '@clerk/expo';
-import { useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
-import { ActivityIndicator, Icon, Surface, Text, TouchableRipple } from 'react-native-paper';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useCallback, useEffect, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Icon, Text, TouchableRipple } from 'react-native-paper';
 
+import { AuthMessage, AuthScaffold } from '@/components/auth-scaffold';
 import { SecondaryButton } from '@/components/ui';
-import { clerkMessage } from '@/lib/clerk-errors';
-import { useAppColors, radius, spacing } from '@/theme';
+import { errorMessage } from '@/lib/api';
+import { authClient, authErrorMessage, signOut } from '@/lib/auth-client';
+import { apiCall } from '@/lib/sync/transport';
+import type { Role } from '@/lib/types';
+import { radius, spacing, useAppColors } from '@/theme';
+
+/** POST /api/me/organizations: also joins organizations that claimed the user's email domain. */
+type Choices = {
+  organizations: { id: string; name: string; role: Role }[];
+  invitations: { id: string; organizationName: string }[];
+  joined: string[];
+};
+
+const ROLE_LABEL: Record<Role, string> = { ADMIN: 'Admin', MANAGER: 'Manager', EMPLOYEE: 'Employee' };
+
+/** The one organization to open without asking, by the same rule as the web's /select-org. */
+function onlyChoice({ organizations, invitations, joined }: Choices): string | null {
+  if (joined.length === 1) return joined[0];
+  return organizations.length === 1 && invitations.length === 0 ? organizations[0].id : null;
+}
 
 export default function SelectOrgScreen() {
-  const colors = useAppColors();
-  const { setActive, signOut } = useClerk();
-  const { userMemberships, isLoaded } = useOrganizationList({ userMemberships: true });
+  const [choices, setChoices] = useState<Choices | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const memberships = userMemberships?.data ?? [];
-
-  async function choose(organizationId: string) {
-    setBusyId(organizationId);
+  /** Success updates the session, and the guards in _layout open the app. */
+  const run = useCallback(async (id: string, call: () => Promise<{ error: unknown }>) => {
+    setBusyId(id);
     setError(null);
     try {
-      await setActive({ organization: organizationId });
+      const result = await call();
+      if (result.error) setError(authErrorMessage(result.error));
     } catch (err) {
-      setError(clerkMessage(err));
+      setError(authErrorMessage(err));
     } finally {
       setBusyId(null);
     }
-  }
+  }, []);
+
+  const open = useCallback(
+    (organizationId: string) => run(organizationId, () => authClient.organization.setActive({ organizationId })),
+    [run],
+  );
+
+  const load = useCallback(async () => {
+    try {
+      const next = await apiCall<Choices>('/api/me/organizations', { method: 'POST' });
+      setError(null);
+      setChoices(next);
+      const only = onlyChoice(next);
+      if (only) await open(only);
+    } catch (err) {
+      setError(errorMessage(err));
+    }
+  }, [open]);
+
+  useEffect(() => {
+    // State is set after the awaited request, not synchronously in the effect body.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void load();
+  }, [load]);
+
+  const empty = choices && choices.organizations.length === 0 && choices.invitations.length === 0;
 
   return (
-    <View style={[styles.root, { backgroundColor: colors.canvas }]}>
-      <SafeAreaView style={styles.fill} edges={['top', 'bottom', 'left', 'right']}>
-        <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-          <Text variant="labelMedium" style={{ color: colors.ink3, letterSpacing: 1.2, textTransform: 'uppercase' }}>
-            Step 2 of 2
+    <AuthScaffold
+      title="Choose an organization"
+      subtitle={empty ? "You don't belong to an organization yet. Ask your admin to invite you." : undefined}
+    >
+      {!choices && !error ? <ActivityIndicator /> : null}
+
+      {choices?.organizations.map((organization) => (
+        <Choice
+          key={organization.id}
+          title={organization.name}
+          subtitle={ROLE_LABEL[organization.role]}
+          busy={busyId === organization.id}
+          disabled={busyId !== null}
+          onPress={() => void open(organization.id)}
+        />
+      ))}
+      {choices?.invitations.map((invitation) => (
+        <Choice
+          key={invitation.id}
+          title={`Join ${invitation.organizationName}`}
+          subtitle="Invitation"
+          busy={busyId === invitation.id}
+          disabled={busyId !== null}
+          // Accepting also makes the organization active on this session.
+          onPress={() => void run(invitation.id, () => authClient.organization.acceptInvitation({ invitationId: invitation.id }))}
+        />
+      ))}
+
+      {error ? <AuthMessage kind="error">{error}</AuthMessage> : null}
+      {empty || (error && !choices) ? (
+        <SecondaryButton onPress={() => void load()} icon="refresh">
+          Check again
+        </SecondaryButton>
+      ) : null}
+      <SecondaryButton onPress={() => void signOut()} icon="logout">
+        Sign out
+      </SecondaryButton>
+    </AuthScaffold>
+  );
+}
+
+function Choice({
+  title,
+  subtitle,
+  busy,
+  disabled,
+  onPress,
+}: {
+  title: string;
+  subtitle: string;
+  busy: boolean;
+  disabled: boolean;
+  onPress: () => void;
+}) {
+  const colors = useAppColors();
+  return (
+    <TouchableRipple
+      borderless
+      accessibilityRole="button"
+      onPress={onPress}
+      disabled={disabled}
+      style={[styles.choice, { borderColor: colors.line }]}
+    >
+      <View style={styles.row}>
+        <View style={{ flex: 1 }}>
+          <Text variant="titleSmall" style={{ color: colors.ink }}>
+            {title}
           </Text>
-          <Text variant="headlineMedium" style={{ color: colors.ink, marginTop: 4 }}>
-            Pick your organization
+          <Text variant="bodySmall" style={{ color: colors.ink3 }}>
+            {subtitle}
           </Text>
-          <Text variant="bodyMedium" style={{ color: colors.ink2, marginTop: 4 }}>
-            PeoplesHub scopes your team, attendance and leave to one organization at a time.
-          </Text>
-
-          <View style={{ marginTop: spacing.xl, gap: spacing.md }}>
-            {!isLoaded ? <ActivityIndicator style={{ marginTop: spacing.xxl }} /> : null}
-            {isLoaded && memberships.length === 0 ? (
-              <Surface elevation={0} style={[styles.empty, { backgroundColor: colors.surface, borderColor: colors.line }]}>
-                <Icon source="office-building-outline" size={28} color={colors.ink3} />
-                <Text variant="titleSmall" style={{ color: colors.ink, marginTop: spacing.sm }}>
-                  No organizations yet
-                </Text>
-                <Text variant="bodySmall" style={{ color: colors.ink2, textAlign: 'center', marginTop: 4 }}>
-                  Ask your HR admin to add this email to the organization, then come back and pull to refresh by
-                  signing in again.
-                </Text>
-              </Surface>
-            ) : null}
-
-            {memberships.map((membership) => {
-              const organization = membership.organization;
-              const isBusy = busyId === organization.id;
-              return (
-                <Surface
-                  key={membership.id}
-                  elevation={0}
-                  style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.line }]}
-                >
-                  <TouchableRipple
-                    borderless
-                    onPress={() => choose(organization.id)}
-                    disabled={Boolean(busyId)}
-                    style={{ borderRadius: radius.lg }}
-                  >
-                    <View style={styles.row}>
-                      <View style={[styles.mark, { backgroundColor: colors.brandSoft }]}>
-                        <Text variant="titleMedium" style={{ color: colors.brandInk }}>
-                          {organization.name.slice(0, 2).toUpperCase()}
-                        </Text>
-                      </View>
-                      <View style={{ flex: 1 }}>
-                        <Text variant="titleSmall" style={{ color: colors.ink }}>
-                          {organization.name}
-                        </Text>
-                        <Text variant="bodySmall" style={{ color: colors.ink3, marginTop: 1 }}>
-                          {membership.role.replace('org:', '').replace('_', ' ')}
-                        </Text>
-                      </View>
-                      {isBusy ? <ActivityIndicator size={18} /> : <Icon source="chevron-right" size={22} color={colors.ink3} />}
-                    </View>
-                  </TouchableRipple>
-                </Surface>
-              );
-            })}
-
-            {userMemberships?.hasNextPage ? (
-              <SecondaryButton onPress={() => userMemberships.fetchNext?.()} icon="dots-horizontal">
-                Load more
-              </SecondaryButton>
-            ) : null}
-
-            {error ? (
-              <Text variant="bodySmall" style={{ color: colors.ink2 }}>
-                {error}
-              </Text>
-            ) : null}
-          </View>
-
-          <View style={styles.footer}>
-            <SecondaryButton onPress={() => signOut()} icon="logout">
-              Sign out
-            </SecondaryButton>
-          </View>
-        </ScrollView>
-      </SafeAreaView>
-    </View>
+        </View>
+        {busy ? <ActivityIndicator size={18} /> : <Icon source="chevron-right" size={22} color={colors.ink3} />}
+      </View>
+    </TouchableRipple>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1 },
-  fill: { flex: 1 },
-  content: { padding: spacing.lg, paddingTop: spacing.xxxl },
-  card: { borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, overflow: 'hidden' },
-  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.lg },
-  mark: { width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
-  empty: {
-    borderRadius: radius.lg,
-    borderWidth: StyleSheet.hairlineWidth,
-    padding: spacing.xl,
-    alignItems: 'center',
-  },
-  footer: { marginTop: spacing.xxl, alignItems: 'center' },
+  choice: { borderWidth: 1, borderRadius: radius.md },
+  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.md },
 });

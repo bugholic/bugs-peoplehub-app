@@ -29,10 +29,17 @@ export class OfflineError extends Error {
 }
 
 export function errorMessage(error: unknown): string {
-  if (error instanceof ApiError) return error.message;
+  if (error instanceof ApiError) {
+    // A 422 only says "Request validation failed"; the details say what is wrong with each field.
+    const details = error.details?.map((detail) => detail.message) ?? [];
+    return details.length > 0 ? [...new Set(details)].join('\n') : error.message;
+  }
   if (error instanceof OfflineError) return error.message;
   if (error instanceof Error) {
-    if (error.message === 'Network request failed') return `Can't reach the PeoplesHub API at ${API_URL}`;
+    // Global fetch is expo/fetch, whose network errors read "fetch failed: <native reason>".
+    if (error.message.startsWith('fetch failed') || error.message === 'Network request failed') {
+      return "Can't reach PeoplesHub. Check your connection.";
+    }
     return error.message;
   }
   return 'Something went wrong';
@@ -40,7 +47,8 @@ export function errorMessage(error: unknown): string {
 
 export type ApiRequest = {
   method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
-  token?: string | null;
+  /** Better Auth session cookie, sent by hand because the app has no browser cookie jar. */
+  cookie?: string | null;
   body?: unknown;
   form?: FormData;
   signal?: AbortSignal;
@@ -50,7 +58,7 @@ export type ApiRequest = {
 
 async function send(path: string, init: ApiRequest): Promise<Response> {
   const headers: Record<string, string> = { Accept: 'application/json', ...init.headers };
-  if (init.token) headers.Authorization = `Bearer ${init.token}`;
+  if (init.cookie) headers.Cookie = init.cookie;
 
   let body: BodyInit | undefined;
   if (init.form) {
@@ -65,6 +73,8 @@ async function send(path: string, init: ApiRequest): Promise<Response> {
     headers,
     body,
     signal: init.signal,
+    // 'include' would let the platform's own cookie store overwrite the Cookie header above.
+    credentials: 'omit',
   });
 }
 

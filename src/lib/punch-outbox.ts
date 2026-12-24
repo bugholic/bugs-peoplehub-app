@@ -5,7 +5,7 @@ import { getDb } from '@/lib/local-db';
  * app or a reboot), then the sync worker in `hooks/use-punch-sync.tsx` replays it to the API with its `clientId`
  * (idempotency key) and `occurredAt` (when the user actually tapped).
  *
- * Rows are scoped by employee and Clerk organization, so a different account on the same device never replays them.
+ * Rows are scoped by employee and organization, so a different account on the same device never replays them.
  */
 
 export type PunchAction = 'check-in' | 'check-out';

@@ -1,54 +1,74 @@
 import { MD3DarkTheme, MD3LightTheme, configureFonts, useTheme, type MD3Theme } from 'react-native-paper';
 
 /**
- * Mirrors the webapp tokens in peoplehub/src/app/globals.css (OKLCH converted to sRGB hex):
- * primary is PeopleHub indigo (hue 277), neutrals are tinted toward it. No gold, no gradients.
- * Text/fill pairs clear WCAG AA (4.5:1) for body text; onBrand is white as in the webapp.
+ * The web app's tokens (peoplehub/src/app/globals.css) as sRGB hex. The web's translucent "glass" fills are
+ * flattened over its phone canvas (dashboard/mobile-home.tsx: #f8f9fc / #0b0c11), because a blur per card is
+ * too slow in Android lists. Status colours are Tailwind's emerald / amber / rose / sky / violet, as in the web Badge.
  */
 export const palette = {
   light: {
-    canvas: '#f8f9fc', // --sidebar: page behind white cards
-    surface: '#ffffff', // --card
-    surface2: '#f3f4f8', // --secondary / --muted
-    line: '#e5e6ec', // --border
+    canvas: '#f8f9fc',
+    surface: '#fcfdfe', // --card
+    surface2: '#edf5fa', // --muted
+    line: '#dfe9f0', // --border
     ink: '#0f111a', // --foreground
-    ink2: '#4a4d5e',
+    ink2: '#454858',
     ink3: '#656878', // --muted-foreground
-    brand: '#4f46e5', // --primary
-    brandHover: '#4338ca',
-    brandSoft: '#eceffe', // --accent
+    brand: '#007fc8', // --primary
+    brandHover: '#008cd6', // --ring
+    brandSoft: '#dcf3fe', // --accent
     brandInk: '#3b30b6', // --accent-foreground
-    onBrand: '#ffffff', // --primary-foreground
+    onBrand: '#ffffff',
     night: '#131428', // --night
     night2: '#1e2030',
-    good: '#2f5d3a',
-    goodSoft: '#e2eddd',
-    warn: '#9a3f12',
-    warnSoft: '#fbe4d4',
-    bad: '#8f1f2c',
-    badSoft: '#f8e0e0',
+    marigold: '#f9b73f', // --marigold
+    good: '#047857',
+    goodSoft: '#ecfdf5',
+    goodLine: '#c1e6da',
+    warn: '#b45309',
+    warnSoft: '#fffbeb',
+    warnLine: '#f3dcc0',
+    bad: '#be123c',
+    badSoft: '#fff1f2',
+    badLine: '#f8c9d4',
+    info: '#0369a1',
+    infoSoft: '#f0f9ff',
+    infoLine: '#c0e0f0',
+    violet: '#6d28d9',
+    violetSoft: '#f5f3ff',
+    violetLine: '#dccbfa',
   },
   dark: {
-    canvas: '#0b0c11', // --background
-    surface: '#13141c', // --card
-    surface2: '#21232e', // --secondary
-    line: '#262833', // --border (white @ 9%)
-    ink: '#f2f3f7', // --foreground
-    ink2: '#c3c6d4',
-    ink3: '#9da0b1', // --muted-foreground
-    brand: '#6263f7', // --primary
-    brandHover: '#7d86ff', // --ring
-    brandSoft: '#232641', // --accent
-    brandInk: '#c2ccff', // --accent-foreground
+    canvas: '#0b0c11',
+    surface: '#222e3d',
+    surface2: '#314050',
+    line: '#414b58',
+    ink: '#f2f3f7',
+    ink2: '#d3dae3',
+    ink3: '#b8c6d4',
+    brand: '#008cdf',
+    brandHover: '#26a1ec',
+    brandSoft: '#374b61',
+    brandInk: '#d1e7ff',
     onBrand: '#ffffff',
-    night: '#05050d', // --night
-    night2: '#13141c',
-    good: '#a8d4a8',
-    goodSoft: '#1d2b1f',
-    warn: '#f2b48c',
-    warnSoft: '#3d2414',
-    bad: '#f4a9b0',
-    badSoft: '#3a1c20',
+    night: '#001024',
+    night2: '#13213a',
+    marigold: '#f9b73f',
+    good: '#6ee7b7',
+    goodSoft: '#23413f',
+    goodLine: '#275c5a',
+    warn: '#fcd34d',
+    warnSoft: '#383c3a',
+    warnLine: '#575337',
+    bad: '#fda4af',
+    badSoft: '#373444',
+    badLine: '#583d50',
+    info: '#7dd3fc',
+    infoSoft: '#243d50',
+    infoLine: '#29506c',
+    violet: '#c4b5fd',
+    violetSoft: '#2f3a50',
+    violetLine: '#465176',
   },
 } as const;
 
@@ -64,11 +84,12 @@ export const spacing = {
   xxxl: 36,
 } as const;
 
+/** The web's phone layout squares everything off at 4px; only pills and avatars are round. */
 export const radius = {
-  sm: 10,
-  md: 16,
-  lg: 22,
-  xl: 28,
+  sm: 4,
+  md: 4,
+  lg: 4,
+  xl: 4,
   pill: 999,
 } as const;
 
@@ -98,7 +119,7 @@ function buildTheme(dark: boolean): MD3Theme {
 
   return {
     ...base,
-    roundness: 4,
+    roundness: 1,
     fonts,
     colors: {
       ...base.colors,
@@ -114,7 +135,7 @@ function buildTheme(dark: boolean): MD3Theme {
       onTertiary: dark ? '#0b0c11' : '#ffffff',
       tertiaryContainer: c.goodSoft,
       onTertiaryContainer: c.good,
-      error: dark ? c.bad : '#b3261e',
+      error: dark ? '#ff6467' : '#e7000b',
       errorContainer: c.badSoft,
       onErrorContainer: c.bad,
       background: c.canvas,

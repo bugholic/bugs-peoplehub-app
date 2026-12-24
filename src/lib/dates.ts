@@ -1,4 +1,18 @@
-export const APP_TZ = process.env.EXPO_PUBLIC_APP_TZ || 'Asia/Kolkata';
+let appTimeZone = process.env.EXPO_PUBLIC_APP_TZ || 'Asia/Kolkata';
+
+/**
+ * The signed-in person's zone (their office's, else the organization's), not the phone's. The sync engine sets it
+ * whenever it reads or fetches /api/me, before any screen sees the profile.
+ */
+export function setAppTimeZone(zone: string | null | undefined) {
+  if (!zone) return;
+  try {
+    new Intl.DateTimeFormat('en-GB', { timeZone: zone });
+    appTimeZone = zone;
+  } catch {
+    // Unknown to this phone's Intl data: keep the current one.
+  }
+}
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -19,7 +33,7 @@ export function dateToIso(date: Date): string {
 export function todayIso(now: Date = new Date()): string {
   try {
     return new Intl.DateTimeFormat('en-CA', {
-      timeZone: APP_TZ,
+      timeZone: appTimeZone,
       year: 'numeric',
       month: '2-digit',
       day: '2-digit',
@@ -95,7 +109,7 @@ export function formatTime(instant: string | null | undefined): string {
   const date = new Date(instant);
   try {
     return new Intl.DateTimeFormat('en-GB', {
-      timeZone: APP_TZ,
+      timeZone: appTimeZone,
       hour: '2-digit',
       minute: '2-digit',
       hourCycle: 'h23',
@@ -110,7 +124,7 @@ export function formatDateTime(instant: string | null | undefined): string {
   const date = new Date(instant);
   try {
     return new Intl.DateTimeFormat('en-GB', {
-      timeZone: APP_TZ,
+      timeZone: appTimeZone,
       day: '2-digit',
       month: 'short',
       hour: '2-digit',
@@ -156,7 +170,7 @@ export function greeting(now: Date = new Date()): string {
   let hour = now.getHours();
   try {
     hour = Number(
-      new Intl.DateTimeFormat('en-GB', { timeZone: APP_TZ, hour: '2-digit', hourCycle: 'h23' }).format(now),
+      new Intl.DateTimeFormat('en-GB', { timeZone: appTimeZone, hour: '2-digit', hourCycle: 'h23' }).format(now),
     );
   } catch {
     hour = now.getHours();

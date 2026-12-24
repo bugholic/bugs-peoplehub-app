@@ -3,8 +3,10 @@ import * as Network from 'expo-network';
 import { AppState, type AppStateStatus } from 'react-native';
 
 import { OfflineError, errorMessage, type ApiRequest } from '@/lib/api';
+import { setAppTimeZone } from '@/lib/dates';
 import { getDb } from '@/lib/local-db';
 import { drainPunches } from '@/lib/punch-drain';
+import { foldPunchLog } from '@/lib/punch-overlay';
 import {
   definitionOf,
   type MutationKind,
@@ -12,7 +14,7 @@ import {
   type QueuedMutation,
 } from '@/lib/sync/mutations';
 import { apiCall, apiCallText, isPermanentError } from '@/lib/sync/transport';
-import type { AttendanceLog } from '@/lib/types';
+import type { AttendanceLog, AttendanceMonth } from '@/lib/types';
 
 /**
  * Local-first sync engine (module singleton, usable outside React, e.g. from the background task).
@@ -78,6 +80,8 @@ export function warmupKeys(now = new Date()): string[] {
     '/api/attendance/regularizations?scope=mine',
     '/api/attendance/remote-requests?scope=mine',
     '/api/org-chart',
+    '/api/notifications?limit=50',
+    '/api/policies',
   ];
 }
 
@@ -160,7 +164,7 @@ class SyncEngine {
 
   // ── identity ───────────────────────────────────────────────────────────────
 
-  /** Called by SyncProvider (Clerk user + org) and MeProvider (employee id once /api/me is known). */
+  /** Called by SyncProvider (signed-in user + org) and MeProvider (employee id once /api/me is known). */
   async setIdentity(next: Identity | null): Promise<void> {
     const same =
       next?.owner === this.identity?.owner && (next?.employeeId ?? null) === (this.identity?.employeeId ?? null);
@@ -230,7 +234,9 @@ class SyncEngine {
     db.runAsync('UPDATE resource_cache SET read_at = ? WHERE owner = ? AND key = ?', Date.now(), owner, key).catch(
       () => undefined,
     );
-    return { data: JSON.parse(row.data), fetchedAt: row.fetched_at };
+    const data = JSON.parse(row.data);
+    if (key === '/api/me') setAppTimeZone((data as { timeZone?: string } | null)?.timeZone);
+    return { data, fetchedAt: row.fetched_at };
   }
 
   private async writeResource(owner: string, key: string, data: unknown): Promise<void> {
@@ -466,13 +472,28 @@ class SyncEngine {
 
   // ── punches (separate outbox, see punch-outbox.ts) ─────────────────────────
 
+  /**
+   * Writes an accepted punch into the cached month, so the cache is right whichever screen is open (or none, in the
+   * background task). Never throws: the server already has the punch, a failure here must not look like a retry.
+   */
+  private async foldPunch(log: AttendanceLog): Promise<void> {
+    try {
+      await this.patchResource<AttendanceMonth>(`/api/attendance?month=${log.date.slice(0, 7)}`, (current) =>
+        foldPunchLog(current, log),
+      );
+    } catch {
+      // The next refresh of the month brings the same data.
+    }
+  }
+
   /** Single-flight like `push()`, shared by PunchSyncProvider, `syncAll` and the background task. */
   drainPunchOutbox(): Promise<void> {
     const start = () => {
       const identity = this.identity;
       const current = (
         identity?.employeeId
-          ? drainPunches(apiCall, identity.employeeId, identity.orgId, (log) => {
+          ? drainPunches(apiCall, identity.employeeId, identity.orgId, async (log) => {
+              await this.foldPunch(log);
               this.onPunchSynced?.(log);
             })
           : Promise.resolve()

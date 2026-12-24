@@ -1,6 +1,6 @@
 # PeopleHub mobile
 
-Expo (SDK 58) client for the PeopleHub Next.js app in `../peoplehub`. It talks to the same `/api/*` routes with Clerk session tokens — there is no separate backend.
+Expo (SDK 58) client for the PeopleHub Next.js app in `../peoplehub`. It talks to the same `/api/*` routes with a Better Auth session cookie — there is no separate backend.
 
 ## Run it
 
@@ -44,69 +44,34 @@ Install on a USB-connected phone: `adb install -r android/app/build/outputs/apk/
 
 The release build is signed with the debug keystore — fine for sideloading, not for Google Play (Play needs an AAB, `gradlew bundleRelease`, signed with your own upload key).
 
-## Clerk setup
+## Auth
 
-`.env` needs the instance's **publishable** key:
+Sign-in is [Better Auth](https://better-auth.com) through the web app's `/api/auth/*`. The app holds no auth keys; `.env` needs only:
 
 ```
-EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY=pk_test_...
-EXPO_PUBLIC_APP_TZ=Asia/Kolkata
+EXPO_PUBLIC_API_URL=https://...   # must be the same origin as the server's BETTER_AUTH_URL
+EXPO_PUBLIC_APP_TZ=Asia/Kolkata   # used until /api/me returns the person's own zone
 ```
 
-Do not copy `CLERK_SECRET_KEY` into this app.
-
-In the Clerk dashboard:
-
-1. Enable the **Native API** (Configure → Native applications). `@clerk/expo` needs it.
-1. **Google is the only sign-in method.** Keep Google enabled under Configure → SSO connections (the same connection the web app uses). For production instances it needs your own Google OAuth client ID/secret.
-1. Allowlist the OAuth redirect URL under Configure → Native applications → **Allowlist for mobile SSO redirect**: `peoplehub://sso-callback` (from `scheme` in `app.json`). For Expo Go also add the `exp://…/--/sso-callback` URL the dev server prints (it changes with your LAN IP).
-2. Create an organization role with key `org:manager`. Admins use the built-in `org:admin`; everyone else maps to `EMPLOYEE`.
-3. Members must belong to an organization — the app shows the org picker until one is active.
-
-Role mapping lives in the web app: `org:admin` → `ADMIN`, `org:manager` → `MANAGER`, anything else → `EMPLOYEE`.
-
-## Auth model
-
-- `@clerk/expo` stores the session with `tokenCache`.
-- Every request sends `Authorization: Bearer <session token>` via `src/hooks/use-api.ts`.
-- The Next.js side resolves it through `clerkMiddleware()` + `auth()`; no extra server changes are required.
-- Employee photos are served from an auth-protected path, so `src/components/avatar.tsx` passes the bearer header to `expo-image`.
+- Google redirects to `<API origin>/api/auth/callback/google` (registered in the Google OAuth client), then back to `peoplehub://sso-callback`. The server trusts the `peoplehub://` scheme (`trustedOrigins` in `peoplehub/src/lib/auth.ts`).
+- Google sign-in on an emulator with a local server: `adb reverse tcp:3000 tcp:3000` and `EXPO_PUBLIC_API_URL=http://localhost:3000`.
+- How the session is stored and sent: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md#auth).
 
 ## Layout
 
-```
-src/app/                 expo-router routes (file-based)
-  _layout.tsx            Clerk + Paper providers, Stack.Protected auth gates
-  sign-in.tsx            Continue with Google (Clerk OAuth via useSSO)
-  sso-callback.tsx       OAuth redirect target (peoplehub://sso-callback)
-  select-org.tsx         pick the active Clerk organization
-  (app)/                 signed-in shell
-    (tabs)/              Home, Attendance, Leave, People, More
-    employee/[id]        profile, admin edit, photo upload
-    employee/new         admin create
-    org-chart            collapsible reporting tree
-    structure            departments and designations (admin)
-    organization         add an existing account (admin)
-    office-locations     geofences (admin)
-    holidays             year list, admin add/remove
-    leave/apply          leave request form
-    attendance/regularize  correction request form
-src/components/          shared UI (Paper-based), avatar, punch card, pickers
-src/hooks/               useApi, useAsync, useMe
-src/lib/                 api client, date helpers, types
-src/theme.ts             design tokens + Paper MD3 themes
-```
+See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for routes, data flow and components, [`docs/PROJECT.md`](docs/PROJECT.md) for features and the changelog, and [`docs/DECISIONS.md`](docs/DECISIONS.md) for why things are the way they are.
 
 ## Checks
 
 ```bash
 npx tsc --noEmit
-npx eslint .
+npx expo lint
+npx expo-doctor
 ```
 
 ## Notes
 
-- Expo Go works: no custom native modules beyond Expo's bundled ones.
+- Changing a native dependency (`expo-*`, `react-native-*`) needs a new dev build / APK, not only a JS reload.
 - Punch requests send coordinates when location permission is granted; with no location the body is omitted, which the API records as a remote punch needing approval.
-- Dates are `YYYY-MM-DD` in `Asia/Kolkata`; punch/approval timestamps are ISO instants rendered locally.
+- Dates are `YYYY-MM-DD` and times are shown in the zone `/api/me` returns (`setAppTimeZone` in `src/lib/dates.ts`), not the phone's.
 - API errors are `{ error: { code, message, details? } }` and surface through `errorMessage()`.

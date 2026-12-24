@@ -1,20 +1,47 @@
 import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { ActivityIndicator, Button, Icon, Text } from 'react-native-paper';
+import { Button, Icon, Text } from 'react-native-paper';
 
-import { StatusPill } from '@/components/ui';
-import { formatDuration, formatMinutes, formatTime, secondsSince } from '@/lib/dates';
+import { DeskScene } from '@/components/office-scene';
+import { formatDuration, formatMinutes, formatTime } from '@/lib/dates';
 import type { OutboxPunch } from '@/lib/punch-outbox';
-import type { AttendanceDay, Shift } from '@/lib/types';
+import type { AttendanceDay, AttendanceLog, Shift } from '@/lib/types';
 import { radius, spacing, useAppColors } from '@/theme';
 
 /** How long an org with no shifts configured is expected to work, for the progress bar. */
 const DEFAULT_WORKDAY_MINUTES = 9 * 60;
+const WORK_MODE_LABEL = { OFFICE: 'Office', REMOTE: 'Remote', HYBRID: 'Hybrid' } as const;
+const ROSE = '#f43f5e';
+const EMERALD = '#10b981';
+
+/** One line about a punch the server accepted, incl. where it was recorded (the web's punchMessage). */
+export function punchMessage(action: 'check-in' | 'check-out', log: AttendanceLog | null): string {
+  const session = log?.sessions[log.sessions.length - 1];
+  if (action === 'check-in') {
+    if (!session) return 'Checked in.';
+    return session.workMode === 'OFFICE' ? `Checked in at ${session.office?.name ?? 'the office'}.` : 'Checked in as remote.';
+  }
+  if (session?.workMode === 'REMOTE') {
+    if (log?.checkOutOffice) {
+      return `Checked out. This session is recorded as remote, but you checked out at ${log.checkOutOffice.name}. The remote work request went to HR; if you worked from the office, request a correction.`;
+    }
+    return 'Remote check-out sent to HR. Wrong? Request a correction.';
+  }
+  if (session?.workMode === 'OFFICE') {
+    const at = session.office?.name ?? 'the office';
+    if (log?.checkOutMode === 'REMOTE') {
+      return `Checked out from ${at}. Your location at check-out was outside the office; if this is wrong, request a correction.`;
+    }
+    return `Checked out from ${at}. You can check in again.`;
+  }
+  return 'Checked out. You can check in again any time today.';
+}
 
 export function PunchCard({
   day,
   shift,
   busy,
+  notice,
   onPunch,
   pendingCount = 0,
   failed = [],
@@ -24,6 +51,8 @@ export function PunchCard({
   day: AttendanceDay | null;
   shift?: Shift | null;
   busy: boolean;
+  /** Result of the punch just made; replaces the remote-request note. */
+  notice?: string | null;
   onPunch: () => void;
   /** Punches saved on this device that haven't reached the server yet. */
   pendingCount?: number;
@@ -34,142 +63,159 @@ export function PunchCard({
 }) {
   const colors = useAppColors();
   const openSince = day?.openSince ?? null;
-  const isOpen = Boolean(openSince);
-  const [, setTick] = useState(0);
+  const onTheClock = Boolean(openSince);
+  // Kept in state (not read during render), or the React Compiler would memoize the timer.
+  const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
     if (!openSince) return;
-    const timer = setInterval(() => setTick((value) => value + 1), 1000);
+    const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, [openSince]);
 
-  const live = openSince ? formatDuration(secondsSince(openSince)) : null;
-  const workdayMinutes = shift?.minutes ?? DEFAULT_WORKDAY_MINUTES;
-  const workedSeconds = (day?.workedMinutes ?? 0) * 60 + (openSince ? secondsSince(openSince) : 0);
-  const progress = Math.min(1, workedSeconds / (workdayMinutes * 60));
-  const primary = openSince
-    ? 'Check out'
-    : day?.checkOut
-      ? 'Check in again'
-      : 'Check in';
+  const checkedOut = !onTheClock && Boolean(day?.checkOut);
+  const openSeconds = openSince ? Math.max(0, Math.floor((now - new Date(openSince).getTime()) / 1000)) : 0;
+  const workedSeconds = (day?.workedMinutes ?? 0) * 60 + openSeconds;
+  const workdaySeconds = (shift?.minutes || DEFAULT_WORKDAY_MINUTES) * 60;
+  const progress = Math.min(1, workedSeconds / workdaySeconds);
+  const late = day?.lateMinutes ?? 0;
+
+  const tone = !onTheClock
+    ? { fill: `${colors.brand}1a`, line: `${colors.brand}66`, text: colors.brand }
+    : workedSeconds >= workdaySeconds
+      ? { fill: `${EMERALD}26`, line: `${EMERALD}66`, text: colors.good }
+      : { fill: `${ROSE}26`, line: `${ROSE}66`, text: colors.bad };
+
+  const note =
+    notice ??
+    (day?.remoteStatus
+      ? day.remoteStatus === 'PENDING'
+        ? "Today's remote work request is waiting for HR."
+        : `HR ${day.remoteStatus.toLowerCase()} today's remote work.`
+      : null);
 
   return (
-    <View style={[styles.card, { backgroundColor: colors.brand }]}>
+    <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.line }]}>
       <View style={styles.topRow}>
-        <View style={[styles.badge, { borderColor: colors.onBrand }]}>
-          <Icon source={isOpen ? 'record-circle' : 'clock-outline'} size={16} color={colors.onBrand} />
-          <Text variant="labelMedium" style={{ color: colors.onBrand }}>
-            {isOpen ? 'On the clock' : day?.checkOut ? 'Day closed' : 'Not checked in'}
+        <View style={[styles.pill, { borderColor: `${colors.ink}33` }]}>
+          <Icon source="clock-outline" size={14} color={colors.ink2} />
+          <Text variant="labelMedium" style={{ color: colors.ink2 }}>
+            {onTheClock ? 'On the clock' : checkedOut ? 'Day closed' : 'Not checked in'}
           </Text>
         </View>
-        {day?.workMode ? <StatusPill status={day.workMode} /> : null}
+        {day?.workMode ? (
+          <View style={[styles.pill, { borderColor: 'transparent', backgroundColor: `${colors.ink}1a` }]}>
+            <Icon source="map-marker-outline" size={13} color={colors.ink2} />
+            <Text variant="labelSmall" style={{ color: colors.ink2 }}>
+              {WORK_MODE_LABEL[day.workMode]}
+            </Text>
+          </View>
+        ) : null}
       </View>
 
-      <Text variant="labelMedium" style={[styles.caption, { color: colors.onBrand }]}>
-        {isOpen ? 'Working for' : 'Worked today'}
+      <Text variant="labelMedium" style={{ color: colors.ink3, marginTop: spacing.lg }}>
+        {onTheClock ? 'Working for' : 'Worked today'}
       </Text>
-      <Text variant="displaySmall" style={[styles.timer, { color: colors.onBrand }]} adjustsFontSizeToFit numberOfLines={1}>
-        {live ?? formatMinutes(day?.workedMinutes ?? 0)}
+      <Text variant="displaySmall" adjustsFontSizeToFit numberOfLines={1} style={[styles.timer, { color: colors.ink }]}>
+        {onTheClock ? formatDuration(workedSeconds) : formatMinutes(day?.workedMinutes ?? 0)}
       </Text>
-      <Text variant="bodySmall" style={[styles.meta, { color: colors.onBrand }]}>
+      <Text variant="bodySmall" style={{ color: colors.ink3, marginTop: 4 }}>
         {day?.checkIn ? `In ${formatTime(day.checkIn)}` : 'No punch yet'}
         {day?.checkOut ? `  ·  Out ${formatTime(day.checkOut)}` : ''}
       </Text>
+      {late > 0 ? (
+        <Text variant="labelMedium" style={{ color: colors.warn, marginTop: 4 }}>
+          Checked in {late < 60 ? `${late} min` : formatMinutes(late)} late
+        </Text>
+      ) : null}
 
-      <View style={styles.progressRow}>
-        <View style={[styles.track, { backgroundColor: `${colors.onBrand}2e` }]}>
-          <View style={[styles.fill, { backgroundColor: colors.onBrand, width: `${progress * 100}%` }]} />
+      <View style={{ marginTop: spacing.md, gap: 6 }}>
+        <View style={[styles.track, { backgroundColor: `${colors.ink}1a` }]}>
+          <View style={[styles.fill, { backgroundColor: `${colors.ink}8c`, width: `${progress * 100}%` }]} />
         </View>
-        <Text variant="labelSmall" style={[styles.progressLabel, { color: colors.onBrand }]}>
+        <Text variant="labelSmall" style={{ color: colors.ink3 }}>
           {shift ? `${shift.name} ${shift.startTime}–${shift.endTime}` : 'No shift set'}
         </Text>
       </View>
 
+      <View style={{ marginTop: spacing.lg }}>
+        <DeskScene seated={onTheClock} height={112} />
+      </View>
+
       <Button
-        mode="contained"
+        mode="outlined"
         onPress={onPunch}
         disabled={busy}
-        buttonColor={colors.onBrand}
-        textColor={colors.brand}
-        style={styles.button}
+        icon={onTheClock ? 'logout' : 'login'}
+        buttonColor={tone.fill}
+        textColor={tone.text}
+        style={[styles.button, { borderColor: tone.line }]}
         contentStyle={{ height: 48 }}
-        icon={isOpen ? 'logout' : 'login'}
       >
-        {busy ? 'Saving…' : primary}
+        {busy ? 'Locating…' : onTheClock ? 'Check out' : checkedOut ? 'Check in again' : 'Check in'}
       </Button>
 
-      {busy ? <ActivityIndicator size={16} color={colors.onBrand} style={{ marginTop: 10 }} /> : null}
+      {note ? (
+        <Text variant="bodySmall" accessibilityLiveRegion="polite" style={{ color: colors.ink3, marginTop: 10 }}>
+          {note}
+        </Text>
+      ) : null}
+
       {pendingCount > 0 ? (
-        <View style={[styles.syncRow, { borderColor: colors.onBrand }]}>
-          <Icon source="cloud-upload-outline" size={16} color={colors.onBrand} />
-          <Text variant="labelMedium" style={{ color: colors.onBrand, flex: 1 }}>
-            {pendingCount === 1 ? '1 punch saved on this phone, waiting to sync' : `${pendingCount} punches saved on this phone, waiting to sync`}
+        <View style={[styles.syncRow, { backgroundColor: colors.warnSoft, borderColor: colors.warnLine }]}>
+          <Icon source="cloud-upload-outline" size={16} color={colors.warn} />
+          <Text variant="labelMedium" style={{ color: colors.warn, flex: 1 }}>
+            {pendingCount === 1
+              ? '1 punch saved on this phone, waiting to sync'
+              : `${pendingCount} punches saved on this phone, waiting to sync`}
           </Text>
           {onSyncNow ? (
-            <Button compact mode="text" textColor={colors.onBrand} onPress={onSyncNow} style={{ minWidth: 0 }}>
+            <Button compact mode="text" textColor={colors.warn} onPress={onSyncNow}>
               Sync now
             </Button>
           ) : null}
         </View>
       ) : null}
       {failed.map((item) => (
-        <View key={item.clientId} style={[styles.syncRow, { borderColor: colors.onBrand }]}>
-          <Icon source="alert-circle-outline" size={16} color={colors.onBrand} />
-          <Text variant="labelMedium" style={{ color: colors.onBrand, flex: 1 }}>
+        <View key={item.clientId} style={[styles.syncRow, { backgroundColor: colors.badSoft, borderColor: colors.badLine }]}>
+          <Icon source="alert-circle-outline" size={16} color={colors.bad} />
+          <Text variant="labelMedium" style={{ color: colors.bad, flex: 1 }}>
             {`${item.action === 'check-in' ? 'Check-in' : 'Check-out'} at ${formatTime(item.occurredAt)} wasn't accepted: ${item.lastError ?? 'rejected'}. Use Regularize to fix the day.`}
           </Text>
           {onDismissFailed ? (
-            <Button compact mode="text" textColor={colors.onBrand} onPress={() => onDismissFailed(item.clientId)} style={{ minWidth: 0 }}>
+            <Button compact mode="text" textColor={colors.bad} onPress={() => onDismissFailed(item.clientId)}>
               Dismiss
             </Button>
           ) : null}
         </View>
       ))}
-      <Text variant="labelSmall" style={[styles.footnote, { color: colors.onBrand }]}>
-        Your location decides office or remote. No location means remote.
-      </Text>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  card: {
-    borderRadius: radius.xl,
-    padding: spacing.xl,
-    marginTop: spacing.sm,
-    overflow: 'hidden',
-  },
-  topRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: spacing.sm,
-  },
-  badge: {
+  card: { borderRadius: radius.lg, borderWidth: 1, padding: spacing.xl, overflow: 'hidden' },
+  topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
+  pill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
     borderWidth: 1,
     paddingHorizontal: 10,
-    paddingVertical: 5,
+    paddingVertical: 4,
     borderRadius: radius.pill,
   },
-  caption: { marginTop: spacing.lg, opacity: 0.86 },
-  timer: { marginTop: 2 },
-  meta: { marginTop: 2, opacity: 0.86 },
-  progressRow: { marginTop: spacing.md, gap: 6 },
+  timer: { marginTop: 2, fontVariant: ['tabular-nums'] },
   track: { height: 6, borderRadius: 3, overflow: 'hidden' },
   fill: { height: 6, borderRadius: 3 },
-  progressLabel: { opacity: 0.82 },
-  button: { marginTop: spacing.lg, borderRadius: radius.md },
-  footnote: { marginTop: 10, opacity: 0.86 },
+  button: { marginTop: spacing.xl, borderRadius: radius.md, borderWidth: 1 },
   syncRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
     marginTop: spacing.md,
     paddingLeft: spacing.md,
-    paddingVertical: 4,
+    paddingVertical: spacing.xs,
     borderWidth: 1,
     borderRadius: radius.md,
   },

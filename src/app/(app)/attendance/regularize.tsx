@@ -16,30 +16,33 @@ import {
 import { useMe } from '@/hooks/use-me';
 import { useSync } from '@/hooks/use-sync';
 import { errorMessage } from '@/lib/api';
-import { todayIso } from '@/lib/dates';
+import { isIsoDate, todayIso } from '@/lib/dates';
 import { useAppColors, radius, spacing } from '@/theme';
 import { useToast } from '@/components/toast';
 
+/** `?date=YYYY-MM-DD` picks the day; a link that arrives while this is open restarts the form for its date. */
 export default function RegularizeScreen() {
+  const { date } = useLocalSearchParams<{ date?: string }>();
+  const today = todayIso();
+  const initialDate = date && isIsoDate(date) && date <= today ? date : today;
+  return <RegularizeForm key={initialDate} initialDate={initialDate} />;
+}
+
+function RegularizeForm({ initialDate }: { initialDate: string }) {
   const colors = useAppColors();
   const sync = useSync();
   const { employeeId, employee } = useMe();
-  const params = useLocalSearchParams<{ date?: string }>();
 
-  const [date, setDate] = useState(params.date && /^\d{4}-\d{2}-\d{2}$/.test(params.date) ? params.date : todayIso());
-  const [checkIn, setCheckIn] = useState('09:30');
-  const [checkOut, setCheckOut] = useState('18:30');
+  const [date, setDate] = useState(initialDate);
+  const [checkIn, setCheckIn] = useState('09:00');
+  const [checkOut, setCheckOut] = useState('18:00');
   const [reason, setReason] = useState('');
   const [saving, setSaving] = useState(false);
   const toast = useToast();
 
   async function submit() {
     if (reason.trim().length < 3) {
-      toast.error('Add a short reason for the correction (at least 3 characters).');
-      return;
-    }
-    if (checkOut <= checkIn) {
-      toast.error('Check-out must be after check-in.');
+      toast.error('Add a short reason (at least 3 characters).');
       return;
     }
     if (!employeeId || !employee) {
@@ -64,8 +67,8 @@ export default function RegularizeScreen() {
         toast.error(outcome.error);
         return;
       }
-      if (outcome.status === 'queued') toast.info('Correction saved on this phone. It will sync when you are back online.');
-      else toast.success('Correction submitted for approval');
+      if (outcome.status === 'queued') toast.info("Correction saved. It will sync when you're online.");
+      else toast.success('Correction requested. Your manager will review it.');
       router.back();
     } catch (err) {
       toast.error(errorMessage(err));
@@ -76,11 +79,10 @@ export default function RegularizeScreen() {
 
   return (
     <Screen scroll bottomInset={spacing.xxxl}>
-      <StackHeader title="Regularize attendance" />
+      <StackHeader title="Fix a missed check-in" />
 
       <Text variant="bodySmall" style={{ color: colors.ink2 }}>
-        Use this when you forgot to punch out, or the recorded times are wrong. Your reporting manager or an admin
-        reviews it.
+        Forgot to punch? Send the correct times to your manager for approval.
       </Text>
 
       <SectionTitle>Day</SectionTitle>
@@ -89,12 +91,17 @@ export default function RegularizeScreen() {
           <DateField label="Date" value={date} onChange={setDate} maximumDate={todayIso()} />
           <Row gap={spacing.md}>
             <View style={{ flex: 1 }}>
-              <TimeField label="Check in" value={checkIn} onChange={setCheckIn} />
+              <TimeField label="Check-in" value={checkIn} onChange={setCheckIn} />
             </View>
             <View style={{ flex: 1 }}>
-              <TimeField label="Check out" value={checkOut} onChange={setCheckOut} />
+              <TimeField label="Check-out" value={checkOut} onChange={setCheckOut} />
             </View>
           </Row>
+          {checkOut <= checkIn ? (
+            <Text variant="bodySmall" style={{ color: colors.ink3 }}>
+              Overnight: check-out is on the next day.
+            </Text>
+          ) : null}
         </View>
       </Card>
 

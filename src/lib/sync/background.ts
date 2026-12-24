@@ -2,6 +2,7 @@ import * as BackgroundTask from 'expo-background-task';
 import * as TaskManager from 'expo-task-manager';
 
 import { syncEngine } from '@/lib/sync/engine';
+import { refreshWidget } from '@/lib/widget-state';
 
 /**
  * OS-scheduled sync (Android WorkManager / iOS BGTaskScheduler via expo-background-task): pushes queued writes
@@ -9,7 +10,7 @@ import { syncEngine } from '@/lib/sync/engine';
  * runs (at least `MINIMUM_INTERVAL_MINUTES` apart, often later); it stops if the user force-quits the app and
  * resumes on the next launch. Foreground sync (network regained, app resumed, retry timer) is in the engine.
  *
- * `defineTask` must run at module scope, so this file is imported from the root layout.
+ * `defineTask` must run at module scope, so this file is imported from index.ts: a background start loads no route module.
  */
 
 export const BACKGROUND_SYNC_TASK = 'peoplehub-background-sync';
@@ -20,6 +21,8 @@ TaskManager.defineTask(BACKGROUND_SYNC_TASK, async () => {
     const identity = await syncEngine.restoreIdentity();
     if (!identity) return BackgroundTask.BackgroundTaskResult.Success;
     await syncEngine.syncAll();
+    // Also moves the widget on to the new day after midnight.
+    await refreshWidget().catch(() => undefined);
     return BackgroundTask.BackgroundTaskResult.Success;
   } catch {
     return BackgroundTask.BackgroundTaskResult.Failed;

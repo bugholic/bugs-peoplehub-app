@@ -4,22 +4,23 @@ import { RefreshControl, ScrollView, StyleSheet, View, useWindowDimensions } fro
 import { Text } from 'react-native-paper';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { useAuthToken } from '@/hooks/use-api';
+import { NotificationBell } from '@/components/notification-bell';
+import { useAuth } from '@/hooks/use-auth';
 import { absoluteUrl } from '@/lib/api';
-import { useAppColors, spacing } from '@/theme';
+import { useAppColors, radius, spacing } from '@/theme';
 
 /**
  * The company banner uploaded by an admin (GET /api/organization/banner is auth-checked
  * and lives in a private bucket), so the request carries the bearer token like avatars do.
  */
 export function BannerImage({ url }: { url: string | null | undefined }) {
-  const token = useAuthToken();
+  const { authHeaders } = useAuth();
   const uri = absoluteUrl(url);
   if (!uri) return null;
 
   return (
     <Image
-      source={{ uri, headers: token ? { Authorization: `Bearer ${token}` } : undefined }}
+      source={{ uri, headers: authHeaders }}
       style={StyleSheet.absoluteFill}
       contentFit="cover"
       transition={180}
@@ -59,7 +60,7 @@ export function HeroSheetScreen({
   const colors = useAppColors();
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
-  const heroHeight = Math.max(240, Math.min(360, Math.round(height * 0.32)));
+  const heroHeight = Math.max(240, Math.min(300, Math.round(height * 0.3)));
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.canvas }}>
@@ -72,6 +73,7 @@ export function HeroSheetScreen({
             <Text variant="labelMedium" style={styles.company} numberOfLines={1}>
               {company}
             </Text>
+            <NotificationBell color="#ffffff" />
             {avatar}
           </View>
           <View style={styles.heroBottom}>
@@ -144,8 +146,8 @@ const styles = StyleSheet.create({
   },
   sheet: {
     flex: 1,
-    borderTopLeftRadius: 32,
-    borderTopRightRadius: 32,
+    borderTopLeftRadius: radius.lg,
+    borderTopRightRadius: radius.lg,
     overflow: 'hidden',
     paddingTop: spacing.xs,
   },

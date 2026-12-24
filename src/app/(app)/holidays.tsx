@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { View } from 'react-native';
+import { Alert, View } from 'react-native';
 import { Button, Dialog, IconButton, Portal, Text } from 'react-native-paper';
 
 import { DateField } from '@/components/date-field';
@@ -28,7 +28,8 @@ import { useToast } from '@/components/toast';
 export default function HolidaysScreen() {
   const colors = useAppColors();
   const api = useOnlineApi();
-  const { isAdmin, employeeId, yearCycle } = useMe();
+  const { can, employeeId, yearCycle } = useMe();
+  const canManage = can('holidays.manage');
   // Years follow the organization's year cycle (e.g. 2026 = Apr 2026 – Mar 2027); step from the current one.
   const [offset, setOffset] = useState(0);
   const year = (yearCycle?.year ?? new Date().getFullYear()) + offset;
@@ -42,7 +43,7 @@ export default function HolidaysScreen() {
   const holidays = useLocalQuery<{ items: Holiday[] }>(`/api/holidays?year=${year}`, {
     enabled: Boolean(employeeId),
   });
-  const lookups = useLocalQuery<Lookups>('/api/lookups', { enabled: isAdmin });
+  const lookups = useLocalQuery<Lookups>('/api/lookups', { enabled: canManage });
 
   async function add() {
     if (!name.trim()) {
@@ -76,11 +77,18 @@ export default function HolidaysScreen() {
     }
   }
 
+  function confirmRemove(holiday: Holiday) {
+    Alert.alert('Remove holiday?', `${holiday.name}, ${formatDate(holiday.date)}`, [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Remove', style: 'destructive', onPress: () => remove(holiday) },
+    ]);
+  }
+
   return (
-    <Screen scroll bottomInset={spacing.xxxl}>
+    <Screen scroll bottomInset={spacing.xxxl} refreshing={holidays.refreshing} onRefresh={holidays.refresh}>
       <StackHeader
         title="Holidays"
-        right={isAdmin ? <IconButton icon="plus" onPress={() => setOpen(true)} /> : undefined}
+        right={canManage ? <IconButton icon="plus" accessibilityLabel="Add a holiday" onPress={() => setOpen(true)} /> : undefined}
       />
 
       <Row gap={spacing.sm} style={{ justifyContent: 'space-between' }}>
@@ -97,38 +105,46 @@ export default function HolidaysScreen() {
       {holidays.data?.items.length === 0 ? (
         <EmptyState
           icon="calendar-blank-outline"
-          title="No holidays this year"
-          message={isAdmin ? 'Add public and company holidays so attendance marks them correctly.' : 'Nothing has been published yet.'}
+          title="No holidays added for this year"
+          message={canManage ? 'Add public and company holidays so attendance marks them correctly.' : 'Nothing has been published yet.'}
         />
       ) : null}
 
-      <SectionTitle>
-        {holidays.data ? `${holidays.data.items.length} holidays` : 'Holidays'}
-      </SectionTitle>
-
-      <Card padded={false}>
-        {holidays.data?.items.map((holiday, index) => (
-          <View key={holiday.id}>
-            {index > 0 ? <Divider inset={spacing.lg} /> : null}
-            <Row gap={spacing.md} style={{ paddingHorizontal: spacing.lg, paddingVertical: spacing.md }}>
-              <View style={{ flex: 1 }}>
-                <Text variant="bodyLarge" style={{ color: colors.ink }}>
-                  {holiday.name}
-                </Text>
-                <Text variant="labelSmall" style={{ color: colors.ink3, marginTop: 1 }}>
-                  {formatDate(holiday.date)}
-                  {holiday.location ? ` · ${holiday.location.name}` : ' · All locations'}
-                </Text>
+      {holidays.data?.items.length ? (
+        <>
+          <SectionTitle>Holidays in {cycleLabel(year, yearCycle?.startMonth)}</SectionTitle>
+          <Card padded={false}>
+            {holidays.data.items.map((holiday, index) => (
+              <View key={holiday.id}>
+                {index > 0 ? <Divider inset={spacing.lg} /> : null}
+                <Row gap={spacing.md} style={{ paddingHorizontal: spacing.lg, paddingVertical: spacing.md }}>
+                  <View style={{ flex: 1 }}>
+                    <Text variant="bodyLarge" style={{ color: colors.ink }}>
+                      {holiday.name}
+                    </Text>
+                    <Text variant="labelSmall" style={{ color: colors.ink3, marginTop: 1 }}>
+                      {formatDate(holiday.date)} · {holiday.location?.name ?? 'All locations'}
+                    </Text>
+                  </View>
+                  {canManage ? (
+                    <IconButton
+                      icon="trash-can-outline"
+                      size={19}
+                      iconColor={colors.bad}
+                      accessibilityLabel={`Remove ${holiday.name}`}
+                      onPress={() => confirmRemove(holiday)}
+                    />
+                  ) : null}
+                </Row>
               </View>
-              {isAdmin ? <IconButton icon="trash-can-outline" size={19} onPress={() => remove(holiday)} /> : null}
-            </Row>
-          </View>
-        ))}
-      </Card>
+            ))}
+          </Card>
+        </>
+      ) : null}
 
       <Portal>
         <Dialog visible={open} onDismiss={() => setOpen(false)} style={{ borderRadius: radius.lg }}>
-          <Dialog.Title>New holiday</Dialog.Title>
+          <Dialog.Title>Add a holiday</Dialog.Title>
           <Dialog.Content>
             <View style={{ gap: spacing.md, marginTop: spacing.sm }}>
               <Field label="Name" value={name} onChangeText={setName} autoFocus />

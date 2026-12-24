@@ -12,7 +12,6 @@ import {
   type ViewStyle,
 } from 'react-native';
 import {
-  ActivityIndicator,
   Appbar,
   Button,
   Icon,
@@ -25,6 +24,8 @@ import {
 } from 'react-native-paper';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { Spinner } from '@/components/loaders';
+import { NotificationBell } from '@/components/notification-bell';
 import { errorMessage } from '@/lib/api';
 import { useAppColors, radius, spacing } from '@/theme';
 
@@ -90,11 +91,14 @@ export function Header({
   subtitle,
   right,
   eyebrow,
+  bell = true,
 }: {
   title: string;
   subtitle?: string;
   right?: ReactNode;
   eyebrow?: string;
+  /** The notification bell; on for tab screens. */
+  bell?: boolean;
 }) {
   const colors = useAppColors();
   return (
@@ -105,7 +109,7 @@ export function Header({
             {eyebrow}
           </Text>
         ) : null}
-        <Text variant="headlineMedium" style={{ color: colors.ink, marginTop: eyebrow ? 2 : 0 }}>
+        <Text variant="headlineSmall" style={{ color: colors.ink, marginTop: eyebrow ? 2 : 0 }}>
           {title}
         </Text>
         {subtitle ? (
@@ -114,7 +118,12 @@ export function Header({
           </Text>
         ) : null}
       </View>
-      {right ? <View style={styles.headerRight}>{right}</View> : null}
+      {right || bell ? (
+        <View style={styles.headerRight}>
+          {right}
+          {bell ? <NotificationBell color={colors.ink} /> : null}
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -218,42 +227,70 @@ export function StatTile({
       <View style={[styles.iconBadge, { backgroundColor: selected.bg }]}>
         <Icon source={icon} size={18} color={selected.fg} />
       </View>
-      <Text variant="titleLarge" style={{ color: colors.ink, marginTop: 10 }}>
-        {value}
-      </Text>
-      <Text variant="labelMedium" style={{ color: colors.ink3 }}>
-        {label}
-      </Text>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text variant="titleLarge" numberOfLines={1} adjustsFontSizeToFit style={{ color: colors.ink }}>
+          {value}
+        </Text>
+        <Text variant="labelMedium" numberOfLines={1} style={{ color: colors.ink3 }}>
+          {label}
+        </Text>
+      </View>
     </Surface>
   );
 }
 
-export function StatusPill({ status }: { status: string }) {
+/** Same status colours and wording as the web Badge (peoplehub/src/components/ui.tsx). */
+export function StatusPill({ status, label }: { status: string; label?: string }) {
   const colors = useAppColors();
-  const tones: Record<string, { bg: string; fg: string; label: string }> = {
-    PRESENT: { bg: colors.goodSoft, fg: colors.good, label: 'Present' },
-    APPROVED: { bg: colors.goodSoft, fg: colors.good, label: 'Approved' },
-    ABSENT: { bg: colors.badSoft, fg: colors.bad, label: 'Absent' },
-    REJECTED: { bg: colors.badSoft, fg: colors.bad, label: 'Rejected' },
-    PENDING: { bg: colors.warnSoft, fg: colors.warn, label: 'Pending' },
-    LEAVE: { bg: colors.brandSoft, fg: colors.brandInk, label: 'Leave' },
-    HALF_DAY_LEAVE: { bg: colors.brandSoft, fg: colors.brandInk, label: 'Half day' },
-    HOLIDAY: { bg: colors.brandSoft, fg: colors.brandInk, label: 'Holiday' },
-    WEEKEND: { bg: colors.surface2, fg: colors.ink3, label: 'Weekend' },
-    UPCOMING: { bg: colors.surface2, fg: colors.ink3, label: 'Upcoming' },
-    CANCELLED: { bg: colors.surface2, fg: colors.ink3, label: 'Cancelled' },
-    OFFICE: { bg: colors.goodSoft, fg: colors.good, label: 'Office' },
-    REMOTE: { bg: colors.brandSoft, fg: colors.brandInk, label: 'Remote' },
-    HYBRID: { bg: colors.warnSoft, fg: colors.warn, label: 'Hybrid' },
-    ACTIVE: { bg: colors.goodSoft, fg: colors.good, label: 'Active' },
-    INACTIVE: { bg: colors.surface2, fg: colors.ink3, label: 'Inactive' },
+  const green = { bg: colors.goodSoft, fg: colors.good, line: colors.goodLine };
+  const red = { bg: colors.badSoft, fg: colors.bad, line: colors.badLine };
+  const amber = { bg: colors.warnSoft, fg: colors.warn, line: colors.warnLine };
+  const sky = { bg: colors.infoSoft, fg: colors.info, line: colors.infoLine };
+  const violet = { bg: colors.violetSoft, fg: colors.violet, line: colors.violetLine };
+  const neutral = { bg: colors.surface2, fg: colors.ink3, line: colors.line };
+  const tones: Record<string, typeof green> = {
+    PENDING: amber,
+    APPROVED: green,
+    REJECTED: red,
+    PRESENT: green,
+    HALF_DAY: amber,
+    ABSENT: red,
+    LEAVE: sky,
+    HALF_DAY_LEAVE: sky,
+    HOLIDAY: violet,
+    ACTIVE: green,
+    OFFICE: violet,
+    REMOTE: amber,
   };
-  const tone = tones[status] ?? { bg: colors.surface2, fg: colors.ink2, label: status };
+  const tone = tones[status] ?? neutral;
+  const text = label ?? status.charAt(0) + status.slice(1).toLowerCase().replaceAll('_', ' ');
 
   return (
-    <View style={[styles.pill, { backgroundColor: tone.bg }]}>
+    <View style={[styles.pill, { backgroundColor: tone.bg, borderColor: tone.line }]}>
+      <View style={[styles.pillDot, { backgroundColor: tone.fg }]} />
       <Text variant="labelSmall" style={{ color: tone.fg }}>
-        {tone.label}
+        {text}
+      </Text>
+    </View>
+  );
+}
+
+/** Inline message, like the web Alert. */
+export function Notice({ kind = 'error', children }: { kind?: 'error' | 'success' | 'warning'; children: ReactNode }) {
+  const colors = useAppColors();
+  const tone = {
+    error: { bg: colors.badSoft, fg: colors.bad, line: colors.badLine, icon: 'alert-circle-outline' },
+    success: { bg: colors.goodSoft, fg: colors.good, line: colors.goodLine, icon: 'check-circle-outline' },
+    warning: { bg: colors.warnSoft, fg: colors.warn, line: colors.warnLine, icon: 'alert-outline' },
+  }[kind];
+  return (
+    <View
+      accessibilityRole={kind === 'error' ? 'alert' : undefined}
+      style={[styles.notice, { backgroundColor: tone.bg, borderColor: tone.line }]}
+    >
+      <Icon source={tone.icon} size={18} color={tone.fg} />
+      <Text variant="bodySmall" style={{ color: tone.fg, flex: 1 }}>
+        {children}
       </Text>
     </View>
   );
@@ -312,15 +349,9 @@ export function ErrorState({ error, onRetry }: { error: unknown; onRetry?: () =>
 }
 
 export function Loader({ label }: { label?: string }) {
-  const colors = useAppColors();
   return (
     <View style={styles.center}>
-      <ActivityIndicator />
-      {label ? (
-        <Text variant="bodySmall" style={{ color: colors.ink2, marginTop: spacing.sm }}>
-          {label}
-        </Text>
-      ) : null}
+      <Spinner label={label} />
     </View>
   );
 }
@@ -518,6 +549,7 @@ export function Divider({ inset = 0 }: { inset?: number }) {
   return <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: colors.line, marginLeft: inset }} />;
 }
 
+/** The web's tab strip: a muted track with the active item raised on it. `scrollable` for more than ~4 items. */
 export function SegmentedControl<T extends string>({
   value,
   options,
@@ -530,41 +562,38 @@ export function SegmentedControl<T extends string>({
   scrollable?: boolean;
 }) {
   const colors = useAppColors();
-  const theme = useTheme();
   const content = options.map((option) => {
     const active = option.value === value;
+    const tint = active ? colors.ink : colors.ink3;
     return (
-      <TouchableRipple
+      <Pressable
         key={option.value}
-        borderless
+        accessibilityRole="tab"
+        accessibilityState={{ selected: active }}
         onPress={() => onChange(option.value)}
-        style={[styles.segment, { backgroundColor: active ? theme.colors.primary : 'transparent' }]}
+        style={[
+          styles.segment,
+          !scrollable && { flex: 1 },
+          active && { backgroundColor: colors.surface, borderColor: colors.line },
+        ]}
       >
-        <Row gap={6} style={{ justifyContent: 'center' }}>
-          {option.icon ? (
-            <Icon source={option.icon} size={16} color={active ? theme.colors.onPrimary : colors.ink2} />
-          ) : null}
-          <Text
-            variant="labelMedium"
-            style={{ color: active ? theme.colors.onPrimary : colors.ink2 }}
-            numberOfLines={1}
-          >
-            {option.label}
-          </Text>
-        </Row>
-      </TouchableRipple>
+        {option.icon ? <Icon source={option.icon} size={16} color={tint} /> : null}
+        <Text variant="labelLarge" style={{ color: tint }} numberOfLines={1}>
+          {option.label}
+        </Text>
+      </Pressable>
     );
   });
 
+  const track = [styles.segmentTrack, { backgroundColor: colors.surface2 }];
   if (scrollable) {
     return (
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={track}>
         {content}
       </ScrollView>
     );
   }
-
-  return <View style={[styles.segmentTrack, { backgroundColor: colors.surface2 }]}>{content}</View>;
+  return <View style={track}>{content}</View>;
 }
 
 const styles = StyleSheet.create({
@@ -577,45 +606,60 @@ const styles = StyleSheet.create({
     paddingTop: spacing.sm,
     paddingBottom: spacing.md,
   },
-  headerRight: { paddingTop: 4 },
+  headerRight: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   card: {
     borderRadius: radius.lg,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderWidth: 1,
     overflow: 'hidden',
   },
   sectionTitle: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginTop: spacing.xl,
-    marginBottom: spacing.sm,
+    marginTop: 24,
+    marginBottom: spacing.md,
   },
   row: { flexDirection: 'row' },
   stat: {
     flex: 1,
+    flexDirection: 'row',
+    gap: spacing.md,
     borderRadius: radius.md,
-    borderWidth: StyleSheet.hairlineWidth,
-    padding: spacing.md,
+    borderWidth: 1,
+    padding: spacing.lg,
+    alignItems: 'center',
   },
   iconBadge: {
-    width: 34,
-    height: 34,
-    borderRadius: 12,
+    width: 40,
+    height: 40,
+    borderRadius: radius.md,
     alignItems: 'center',
     justifyContent: 'center',
   },
   iconBadgeLarge: {
     width: 64,
     height: 64,
-    borderRadius: 22,
+    borderRadius: radius.md,
     alignItems: 'center',
     justifyContent: 'center',
   },
   pill: {
-    paddingHorizontal: 10,
-    paddingVertical: 4,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    borderWidth: 1,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
     borderRadius: radius.pill,
     alignSelf: 'flex-start',
+  },
+  pillDot: { width: 6, height: 6, borderRadius: 3 },
+  notice: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+    borderWidth: 1,
+    borderRadius: radius.md,
+    padding: spacing.md,
   },
   center: {
     flex: 1,
@@ -638,14 +682,19 @@ const styles = StyleSheet.create({
   },
   segmentTrack: {
     flexDirection: 'row',
-    borderRadius: radius.pill,
-    padding: 4,
-    gap: 4,
+    borderRadius: radius.md,
+    padding: 3,
+    gap: 3,
   },
   segment: {
-    flex: 1,
-    borderRadius: radius.pill,
-    paddingVertical: 9,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    borderWidth: 1,
+    borderColor: 'transparent',
+    borderRadius: radius.md,
+    minHeight: 40,
     paddingHorizontal: 12,
   },
 });

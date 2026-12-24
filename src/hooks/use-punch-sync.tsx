@@ -1,13 +1,15 @@
-import { useAuth } from '@clerk/expo';
 import * as Crypto from 'expo-crypto';
 import * as Location from 'expo-location';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AppState } from 'react-native';
 
+import { useAuth } from '@/hooks/use-auth';
 import { useMe } from '@/hooks/use-me';
+import { developerModeBlocksPunch, explainPunchBlock, type PunchBlock } from '@/lib/location-integrity';
 import { enqueuePunch, getPunch, listPunches, removePunch, type OutboxPunch, type PunchAction } from '@/lib/punch-outbox';
 import { syncEngine } from '@/lib/sync/engine';
 import type { AttendanceLog } from '@/lib/types';
+import { refreshWidget } from '@/lib/widget-state';
 
 /** While anything is queued, retry this often (also retried on app foreground and on every new punch). */
 const RETRY_INTERVAL_MS = 30_000;
@@ -15,6 +17,8 @@ const RETRY_INTERVAL_MS = 30_000;
 export type PunchOutcome =
   | { status: 'synced'; log: AttendanceLog | null }
   | { status: 'queued' }
+  /** Refused on this phone and nothing saved; the user has already been told why. */
+  | { status: 'blocked'; reason: PunchBlock }
   | { status: 'failed'; error: string };
 
 type PunchSyncValue = {
@@ -41,6 +45,7 @@ async function currentLocation() {
       latitude: position.coords.latitude,
       longitude: position.coords.longitude,
       accuracy: position.coords.accuracy ?? null,
+      mocked: position.mocked === true,
     };
   } catch {
     return null;
@@ -67,6 +72,8 @@ export function PunchSyncProvider({ children }: { children: ReactNode }) {
       return;
     }
     setRows(await listPunches(employee, org));
+    // Every outbox change passes through here, so the home screen widget follows offline punches too.
+    refreshWidget().catch(() => undefined);
   }, []);
 
   // The replay itself lives in the sync engine (single-flight, shared with the background task); this provider
@@ -92,12 +99,28 @@ export function PunchSyncProvider({ children }: { children: ReactNode }) {
       const { employeeId: employee, orgId: org } = ctx.current;
       if (!employee || !org) return { status: 'failed', error: 'You are not signed in to an organization' };
 
+      const blocked = (reason: PunchBlock): PunchOutcome => {
+        explainPunchBlock(reason);
+        return { status: 'blocked', reason };
+      };
+      if (developerModeBlocksPunch()) return blocked('developerMode');
+
       // Stamp the tap before the (possibly slow) location fix so the recorded time is when the user pressed it.
       const occurredAt = new Date().toISOString();
       const clientId = Crypto.randomUUID();
-      const location = await currentLocation();
+      const fix = await currentLocation();
+      if (fix?.mocked) return blocked('mockLocation');
 
-      await enqueuePunch({ clientId, employeeId: employee, orgId: org, action, occurredAt, ...location });
+      await enqueuePunch({
+        clientId,
+        employeeId: employee,
+        orgId: org,
+        action,
+        occurredAt,
+        latitude: fix?.latitude,
+        longitude: fix?.longitude,
+        accuracy: fix?.accuracy,
+      });
       await reload();
       await syncNow();
 

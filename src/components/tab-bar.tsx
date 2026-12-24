@@ -2,7 +2,7 @@ import { Platform, Pressable, StyleSheet, View } from 'react-native';
 import { Icon, Text } from 'react-native-paper';
 import type { BottomTabBarProps } from 'expo-router/js-tabs';
 
-import { useAppColors } from '@/theme';
+import { radius, useAppColors } from '@/theme';
 
 const ROUTES: Record<string, { title: string; icon: string; iconFocused: string }> = {
   index: { title: 'Home', icon: 'home-variant-outline', iconFocused: 'home-variant' },
@@ -18,7 +18,7 @@ const ROUTES: Record<string, { title: string; icon: string; iconFocused: string 
  * in the row can resize or re-center. (Paper's BottomNavigation.Bar sized its item row to its content
  * and centered it, which made the icons drift sideways between tabs.)
  */
-export function AppTabBar({ state, emitter, navigateToTab, insets }: BottomTabBarProps) {
+export function AppTabBar({ state, descriptors, emitter, navigateToTab, insets }: BottomTabBarProps) {
   const colors = useAppColors();
 
   return (
@@ -36,10 +36,12 @@ export function AppTabBar({ state, emitter, navigateToTab, insets }: BottomTabBa
       ]}
     >
       {state.routes.map((route, index) => {
+        // Tabs outside the organization's plan have `href: null`, which expo-router turns into display: none.
+        if (StyleSheet.flatten(descriptors[route.key].options.tabBarItemStyle)?.display === 'none') return null;
         const focused = state.index === index;
         const meta = ROUTES[route.name];
         const title = meta?.title ?? route.name;
-        const tint = focused ? colors.brandInk : colors.ink3;
+        const tint = focused ? colors.brand : colors.ink3;
 
         const onPress = () => {
           const event = emitter.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
@@ -93,7 +95,7 @@ const styles = StyleSheet.create({
   indicator: {
     width: 56,
     height: 32,
-    borderRadius: 16,
+    borderRadius: radius.md,
     alignItems: 'center',
     justifyContent: 'center',
   },

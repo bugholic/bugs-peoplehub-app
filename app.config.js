@@ -18,6 +18,7 @@ module.exports = ({ config }) => {
     ...config,
     version,
     android: { ...config.android, versionCode: versionCode(version) },
-    plugins: [...(config.plugins ?? []), './plugins/with-release-signing'],
+    // with-widget-punch must come before expo-widgets: it edits a file that plugin generates.
+    plugins: ['./plugins/with-widget-punch', ...(config.plugins ?? []), './plugins/with-release-signing', './plugins/with-room-keep-rules', './plugins/with-widget-drawables'],
   };
 };

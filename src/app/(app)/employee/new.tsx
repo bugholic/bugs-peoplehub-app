@@ -1,14 +1,17 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
-import { Button } from 'react-native-paper';
+import { Text } from 'react-native-paper';
 
 import { DateField } from '@/components/date-field';
+import { placementOptions } from '@/components/employee/details-card';
+import { PhoneInput } from '@/components/employee/phone-input';
 import {
   Card,
-  ErrorState,
+  EmptyState,
   Field,
   Loader,
+  Notice,
   PrimaryButton,
   Row,
   Screen,
@@ -16,132 +19,135 @@ import {
   SelectField,
   StackHeader,
 } from '@/components/ui';
-import { useOnlineApi } from '@/hooks/use-online-api';
+import { useToast } from '@/components/toast';
 import { useLocalQuery } from '@/hooks/use-local-query';
-import { errorMessage } from '@/lib/api';
+import { useMe } from '@/hooks/use-me';
+import { useOnlineApi } from '@/hooks/use-online-api';
 import { todayIso } from '@/lib/dates';
 import type { EmployeeSummary, Lookups } from '@/lib/types';
-import { radius, spacing } from '@/theme';
-import { useToast } from '@/components/toast';
+import { spacing, useAppColors } from '@/theme';
+import { errorMessage } from '@/lib/api';
 
 export default function NewEmployeeScreen() {
+  const colors = useAppColors();
   const api = useOnlineApi();
-  const lookups = useLocalQuery<Lookups>('/api/lookups');
-
-  const [firstName, setFirstName] = useState('');
-  const [lastName, setLastName] = useState('');
-  const [email, setEmail] = useState('');
-  const [phone, setPhone] = useState('');
-  const [joinDate, setJoinDate] = useState(todayIso());
-  const [departmentId, setDepartmentId] = useState<string | null>(null);
-  const [designationId, setDesignationId] = useState<string | null>(null);
-  const [locationId, setLocationId] = useState<string | null>(null);
-  const [managerId, setManagerId] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
   const toast = useToast();
+  const { can, session } = useMe();
+  const canCreate = can('employees.create');
+  const lookups = useLocalQuery<Lookups>('/api/lookups', { enabled: canCreate });
+
+  const [form, setForm] = useState(() => ({
+    firstName: '',
+    lastName: '',
+    email: '',
+    phone: '',
+    joinDate: todayIso(),
+    departmentId: '',
+    designationId: '',
+    locationId: '',
+    shiftId: '',
+    reportingManagerId: '',
+  }));
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const set = (key: keyof typeof form) => (value: string) => setForm((current) => ({ ...current, [key]: value }));
 
   async function submit() {
-    if (!firstName.trim() || !lastName.trim() || !email.trim()) {
-      toast.error('First name, last name and email are required.');
+    if (!form.email.trim() || !form.firstName.trim() || !form.lastName.trim()) {
+      setError('Email, first name and last name are required.');
       return;
     }
     setSaving(true);
+    setError(null);
     try {
-      await api<EmployeeSummary>('/api/employees', {
+      const employee = await api<EmployeeSummary>('/api/employees', {
         method: 'POST',
         body: {
-          firstName: firstName.trim(),
-          lastName: lastName.trim(),
-          email: email.trim(),
-          phone: phone.trim() || null,
-          joinDate,
-          departmentId: departmentId || null,
-          designationId: designationId || null,
-          locationId: locationId || null,
-          reportingManagerId: managerId || null,
+          firstName: form.firstName.trim(),
+          lastName: form.lastName.trim(),
+          email: form.email.trim(),
+          phone: form.phone || null,
+          joinDate: form.joinDate,
+          departmentId: form.departmentId || null,
+          designationId: form.designationId || null,
+          locationId: form.locationId || null,
+          shiftId: form.shiftId || null,
+          reportingManagerId: form.reportingManagerId || null,
         },
       });
-      router.back();
+      toast.success(`${employee.firstName} was added.`);
+      router.replace(`/employee/${employee.id}`);
     } catch (err) {
-      toast.error(errorMessage(err));
-    } finally {
+      setError(errorMessage(err));
       setSaving(false);
     }
   }
 
+  if (!canCreate) {
+    return (
+      <Screen>
+        <StackHeader title="Add employee" />
+        {session ? (
+          <EmptyState icon="lock-outline" title="No access" message="Your role doesn't include adding employees." />
+        ) : (
+          <Loader />
+        )}
+      </Screen>
+    );
+  }
+
+  const options = placementOptions(lookups.data);
+
   return (
     <Screen scroll bottomInset={spacing.xxxl}>
-      <StackHeader title="New employee" />
+      <StackHeader title="Add employee" />
+      <Text variant="bodyMedium" style={{ color: colors.ink2 }}>
+        Create a directory profile. When they join your organization with this email, they are linked to it automatically.
+      </Text>
 
-      {lookups.loading && !lookups.data ? <Loader label="Loading structure…" /> : null}
-      {lookups.error ? <ErrorState error={lookups.error} onRetry={lookups.reload} /> : null}
-
-      <SectionTitle>Identity</SectionTitle>
+      <SectionTitle>Personal details</SectionTitle>
       <Card>
         <View style={{ gap: spacing.md }}>
+          <Field label="Email" value={form.email} onChangeText={set('email')} keyboardType="email-address" autoCorrect={false} />
           <Row gap={spacing.md}>
             <View style={{ flex: 1 }}>
-              <Field label="First name" value={firstName} onChangeText={setFirstName} autoCapitalize="words" />
+              <Field label="First name" value={form.firstName} onChangeText={set('firstName')} autoCapitalize="words" />
             </View>
             <View style={{ flex: 1 }}>
-              <Field label="Last name" value={lastName} onChangeText={setLastName} autoCapitalize="words" />
+              <Field label="Last name" value={form.lastName} onChangeText={set('lastName')} autoCapitalize="words" />
             </View>
           </Row>
-          <Field
-            label="Work email"
-            value={email}
-            onChangeText={setEmail}
-            keyboardType="email-address"
-            autoCapitalize="none"
-          />
-          <Field label="Phone" value={phone} onChangeText={setPhone} keyboardType="phone-pad" />
-          <DateField label="Join date" value={joinDate} onChange={setJoinDate} maximumDate={todayIso()} />
+          <PhoneInput value={form.phone} onChange={set('phone')} />
+          <DateField label="Join date" value={form.joinDate} onChange={set('joinDate')} />
         </View>
       </Card>
 
-      <SectionTitle>Placement</SectionTitle>
+      <SectionTitle>Role and access</SectionTitle>
       <Card>
         <View style={{ gap: spacing.md }}>
-          <SelectField
-            label="Department"
-            value={departmentId}
-            options={(lookups.data?.departments ?? []).map((item) => ({ value: item.id, label: item.name }))}
-            onChange={setDepartmentId}
-          />
-          <SelectField
-            label="Designation"
-            value={designationId}
-            options={(lookups.data?.designations ?? []).map((item) => ({ value: item.id, label: item.name }))}
-            onChange={setDesignationId}
-          />
-          <SelectField
-            label="Location"
-            value={locationId}
-            options={(lookups.data?.locations ?? []).map((item) => ({ value: item.id, label: item.name }))}
-            onChange={setLocationId}
-          />
+          {lookups.error ? <Notice>{errorMessage(lookups.error)}</Notice> : null}
+          <SelectField label="Department" value={form.departmentId} options={options.departments} onChange={set('departmentId')} />
+          <SelectField label="Designation" value={form.designationId} options={options.designations} onChange={set('designationId')} />
+          <SelectField label="Location" value={form.locationId} options={options.locations} onChange={set('locationId')} />
+          {options.hasShifts ? (
+            <SelectField label="Shift" value={form.shiftId} options={options.shifts} onChange={set('shiftId')} />
+          ) : null}
           <SelectField
             label="Reporting manager"
-            value={managerId}
-            options={(lookups.data?.managers ?? []).map((item) => ({
-              value: item.id,
-              label: item.name,
-              hint: item.empCode,
-            }))}
-            onChange={setManagerId}
+            value={form.reportingManagerId}
+            options={options.managers}
+            onChange={set('reportingManagerId')}
           />
         </View>
       </Card>
 
       <View style={{ marginTop: spacing.xl, gap: spacing.md }}>
+        {error ? <Notice>{error}</Notice> : null}
         <PrimaryButton onPress={submit} loading={saving} icon="account-plus-outline">
-          Create employee
+          {saving ? 'Creating…' : 'Create employee'}
         </PrimaryButton>
-        <Button mode="text" onPress={() => router.back()} style={{ borderRadius: radius.md }}>
-          Cancel
-        </Button>
       </View>
-
     </Screen>
   );
 }

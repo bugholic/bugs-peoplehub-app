@@ -1,6 +1,6 @@
 import { todayIso } from '@/lib/dates';
 import type { OutboxPunch } from '@/lib/punch-outbox';
-import type { AttendanceDay } from '@/lib/types';
+import type { AttendanceDay, AttendanceLog, AttendanceMonth } from '@/lib/types';
 
 /**
  * Today's attendance as the server last reported it, with the punches still waiting in the outbox applied on top,
@@ -36,4 +36,33 @@ export function applyPendingPunches(day: AttendanceDay | null, pending: OutboxPu
     }
   }
   return next;
+}
+
+/** The cached month with the server's answer to a punch written into its day; null when the month isn't cached. */
+export function foldPunchLog(month: AttendanceMonth | null, log: AttendanceLog): AttendanceMonth | null {
+  if (!month) return null;
+  return {
+    ...month,
+    days: month.days.map((day) =>
+      day.date === log.date
+        ? {
+            ...day,
+            status: 'PRESENT',
+            checkIn: log.checkIn,
+            checkOut: log.checkOut,
+            workedMinutes: log.workedMinutes,
+            workMode: log.workMode,
+            lateMinutes: log.lateMinutes,
+            earlyExitMinutes: log.earlyExitMinutes,
+            overtimeMinutes: log.overtimeMinutes,
+            autoClosed: log.autoClosed,
+            autoLogout: log.autoLogout,
+            edited: log.edited,
+            openSince: log.openSince,
+            sessions: log.sessions,
+            remoteStatus: log.remoteRequest?.status ?? day.remoteStatus,
+          }
+        : day,
+    ),
+  };
 }

@@ -19,6 +19,9 @@ The version comes from the tag: `versionName` = `1.0.1`, `versionCode` = `10001`
 A version must be higher than the last one, or phones refuse the update.
 To rebuild without a tag: Actions → "Release Android APK" → Run workflow, enter the version.
 
+Deploy the web app first when a release depends on new API routes. The first Better Auth release does: it needs
+`expo()`, the `peoplehub://` trusted origin and `POST /api/me/organizations` on the server.
+
 ## Signing
 
 `plugins/with-release-signing.js` adds a release signing config to `android/app/build.gradle` on every
@@ -48,9 +51,7 @@ Certificate SHA-256: `DA:5A:4C:87:68:16:42:A8:39:99:78:E6:A5:2C:1C:AC:39:15:86:D
 
 3. App config baked into the bundle:
 
-       gh secret set EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY --body "pk_live_..."
        gh secret set EXPO_PUBLIC_API_URL --body "https://bugs-peoplehub.vercel.app"
-       gh secret set EXPO_PUBLIC_CLERK_PROXY_URL --body "https://bugs-peoplehub.vercel.app/__clerk"   # only with pk_live_ on *.vercel.app
 
 4. `RELEASES_TOKEN`: a fine-grained personal access token (GitHub → Settings → Developer settings),
    repository access **only** `bugholic/bugs-peoplehub`, permission **Contents: Read and write**.

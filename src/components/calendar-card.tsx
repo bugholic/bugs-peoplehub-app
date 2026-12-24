@@ -1,6 +1,3 @@
-import { useUser } from '@clerk/expo';
-import * as AuthSession from 'expo-auth-session';
-import * as WebBrowser from 'expo-web-browser';
 import { useState } from 'react';
 import { Linking, StyleSheet, View } from 'react-native';
 import { Button, Icon, Text } from 'react-native-paper';
@@ -9,7 +6,7 @@ import { Card, Divider, Row } from '@/components/ui';
 import { useOnlineApi } from '@/hooks/use-online-api';
 import type { AsyncState } from '@/hooks/use-async';
 import { errorMessage } from '@/lib/api';
-import { clerkMessage } from '@/lib/clerk-errors';
+import { authClient, authErrorMessage, oauthCallbackUrl } from '@/lib/auth-client';
 import { formatTime, todayIso } from '@/lib/dates';
 import type { CalendarEvent, CalendarFeed } from '@/lib/types';
 import { useAppColors, radius, spacing } from '@/theme';
@@ -19,13 +16,12 @@ const GOOGLE_CALENDAR_SCOPE = 'https://www.googleapis.com/auth/calendar.events.r
 
 /**
  * Optional "Upcoming events" card on the home screen. Asks first: nothing is requested
- * from Google until the person taps Allow; then Google's consent screen (through Clerk's
- * incremental authorization on their Google account) grants read-only calendar access.
+ * from Google until the person taps Allow; then Google's consent screen (through Better
+ * Auth's incremental authorization on their Google account) grants read-only calendar access.
  */
 export function CalendarCard({ calendar }: { calendar: AsyncState<CalendarFeed> }) {
   const colors = useAppColors();
   const api = useOnlineApi();
-  const { user } = useUser();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const feed = calendar.data;
@@ -42,23 +38,21 @@ export function CalendarCard({ calendar }: { calendar: AsyncState<CalendarFeed> 
     try {
       const next = await setPreference(true);
       if (next.status !== 'needs_permission') return;
-      if (!user) throw new Error('Not signed in');
-      // Same redirect as Google sign-in (already allowed in Clerk); src/app/sso-callback.tsx catches stray deep links.
-      const redirectUrl = AuthSession.makeRedirectUri({ path: 'sso-callback' });
-      const scope = next.scope || GOOGLE_CALENDAR_SCOPE;
-      const google = user.externalAccounts.find((account) => account.provider === 'google');
-      const account = google
-        ? await google.reauthorize({ additionalScopes: [scope], redirectUrl })
-        : await user.createExternalAccount({ strategy: 'oauth_google', additionalScopes: [scope], redirectUrl });
-      const url = account.verification?.externalVerificationRedirectURL?.toString();
-      if (url) {
-        const result = await WebBrowser.openAuthSessionAsync(url, redirectUrl);
-        if (result.type !== 'success') return; // closed the browser: keep asking
-        await user.reload();
+      // Connects the Google account, or adds the calendar scope to the connected one. Resolves when the browser closes;
+      // the reload then shows events, or keeps asking if the person backed out.
+      const { error: refused } = await authClient.linkSocial({
+        provider: 'google',
+        scopes: [next.scope || GOOGLE_CALENDAR_SCOPE],
+        callbackURL: oauthCallbackUrl(),
+        errorCallbackURL: oauthCallbackUrl(),
+      });
+      if (refused) {
+        setError(authErrorMessage(refused));
+        return;
       }
       calendar.reload();
     } catch (err) {
-      setError(clerkMessage(err));
+      setError(errorMessage(err));
     } finally {
       setBusy(false);
     }

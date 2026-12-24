@@ -26,7 +26,8 @@ type Ref = { id: string; name: string };
 export default function StructureScreen() {
   const colors = useAppColors();
   const api = useOnlineApi();
-  const { isAdmin } = useMe();
+  const { can, has } = useMe();
+  const allowed = can('org.structure') && has('settings');
   const [kind, setKind] = useState<'departments' | 'designations'>('departments');
   const [addOpen, setAddOpen] = useState(false);
   const [name, setName] = useState('');
@@ -34,10 +35,10 @@ export default function StructureScreen() {
   const toast = useToast();
 
   const departments = useLocalQuery<{ items: Ref[] }>('/api/departments', {
-    enabled: isAdmin,
+    enabled: allowed,
   });
   const designations = useLocalQuery<{ items: Ref[] }>('/api/designations', {
-    enabled: isAdmin,
+    enabled: allowed,
   });
 
   const active = kind === 'departments' ? departments : designations;
@@ -77,11 +78,11 @@ export default function StructureScreen() {
     ]);
   }
 
-  if (!isAdmin) {
+  if (!allowed) {
     return (
       <Screen>
-        <StackHeader title="Structure" />
-        <EmptyState icon="lock-outline" title="Admins only" message="Only admins can edit departments and designations." />
+        <StackHeader title="Departments & designations" />
+        <EmptyState icon="lock-outline" title="No access" message="You don't have permission to edit departments and designations." />
       </Screen>
     );
   }
@@ -89,7 +90,7 @@ export default function StructureScreen() {
   return (
     <Screen scroll bottomInset={spacing.xxxl}>
       <StackHeader
-        title="Structure"
+        title="Departments & designations"
         right={
           <IconButton icon="plus" mode="contained-tonal" onPress={() => setAddOpen(true)} />
         }

@@ -1,5 +1,5 @@
-import { useClerk } from '@clerk/expo';
-import { router } from 'expo-router';
+import Constants from 'expo-constants';
+import { router, type Href } from 'expo-router';
 import { useState } from 'react';
 import { Alert, View } from 'react-native';
 import { Button, Text } from 'react-native-paper';
@@ -8,17 +8,37 @@ import { Avatar } from '@/components/avatar';
 import { BugholicBadge } from '@/components/brand';
 import { Card, Divider, Header, MenuRow, Row, Screen, SectionTitle, StatusPill } from '@/components/ui';
 import { SyncStatus } from '@/components/sync-status';
+import { clearPolicyFiles } from '@/components/policies-card';
 import { useMe } from '@/hooks/use-me';
 import { usePunchSync } from '@/hooks/use-punch-sync';
 import { API_URL } from '@/lib/api';
+import { authClient, authErrorMessage, signOut } from '@/lib/auth-client';
 import { syncEngine } from '@/lib/sync/engine';
 import { useAppColors, spacing } from '@/theme';
 import { useToast } from '@/components/toast';
 
+type MenuItem = { icon: string; title: string; subtitle: string; href: Href };
+
+const visible = (items: (MenuItem | false)[]) => items.filter((item): item is MenuItem => item !== false);
+
+function Menu({ items }: { items: MenuItem[] }) {
+  return (
+    <Card padded={false}>
+      <View style={{ paddingHorizontal: spacing.lg }}>
+        {items.map((item, index) => (
+          <View key={item.title}>
+            {index > 0 ? <Divider /> : null}
+            <MenuRow icon={item.icon} title={item.title} subtitle={item.subtitle} onPress={() => router.push(item.href)} />
+          </View>
+        ))}
+      </View>
+    </Card>
+  );
+}
+
 export default function MoreScreen() {
   const colors = useAppColors();
-  const { employee, session, role, isAdmin } = useMe();
-  const { signOut, setActive } = useClerk();
+  const { employee, session, role, organization, timeZone, can, has } = useMe();
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const punches = usePunchSync();
@@ -36,6 +56,11 @@ export default function MoreScreen() {
       await signOut();
       if (owner) await syncEngine.clearOwnerData(owner).catch(() => undefined);
       await syncEngine.clearIdentity().catch(() => undefined);
+      try {
+        clearPolicyFiles();
+      } catch {
+        // The OS clears the cache folder too; a locked file must not block signing out.
+      }
     };
     if (waiting === 0) {
       await proceed();
@@ -54,13 +79,70 @@ export default function MoreScreen() {
   async function switchOrganization() {
     setBusy(true);
     try {
-      await setActive({ organization: null });
-    } catch {
-      toast.error('Could not switch organization');
+      const { error } = await authClient.organization.setActive({ organizationId: null });
+      if (error) toast.error(authErrorMessage(error));
+    } catch (error) {
+      toast.error(authErrorMessage(error));
     } finally {
       setBusy(false);
     }
   }
+
+  // Same permission and plan checks as the web sidebar (peoplehub/src/components/nav-sidebar.tsx).
+  const workspace = visible([
+    { icon: 'bell-outline', title: 'Notifications', subtitle: 'Requests, decisions and reminders', href: '/notifications' },
+    has('org_chart') && {
+      icon: 'sitemap-outline',
+      title: 'Organization Chart',
+      subtitle: 'Reporting lines across the company',
+      href: '/org-chart',
+    },
+    { icon: 'party-popper', title: 'Holidays', subtitle: 'Public and company holidays', href: '/holidays' },
+  ]);
+  const admin = visible([
+    can('org.structure') &&
+      has('settings') && {
+        icon: 'cog-outline',
+        title: 'Organization settings',
+        subtitle: 'Banner, time zone, weekly off and year cycle',
+        href: '/organization-settings',
+      },
+    can('org.structure') &&
+      has('settings') && {
+        icon: 'shape-outline',
+        title: 'Departments & designations',
+        subtitle: 'What employees are assigned to',
+        href: '/structure',
+      },
+    can('org.members') &&
+      has('members') && {
+        icon: 'account-multiple-plus-outline',
+        title: 'Members',
+        subtitle: 'Invitations, roles and email domain',
+        href: '/organization',
+      },
+    can('leave.manage_types') &&
+      has('leave') && {
+        icon: 'calendar-text-outline',
+        title: 'Leave types',
+        subtitle: 'Quotas and carry-forward',
+        href: '/leave/types',
+      },
+    can('attendance.manage_locations') &&
+      has('attendance') && {
+        icon: 'office-building-marker-outline',
+        title: 'Office locations',
+        subtitle: 'Check-in geofence, time zone and weekly off',
+        href: '/office-locations',
+      },
+    can('attendance.manage_shifts') &&
+      has('attendance') && {
+        icon: 'clock-time-eight-outline',
+        title: 'Shifts',
+        subtitle: 'Timings, grace and half/full-day hours',
+        href: '/shifts',
+      },
+  ]);
 
   return (
     <Screen scroll bottomInset={120}>
@@ -74,13 +156,10 @@ export default function MoreScreen() {
               {name}
             </Text>
             <Text variant="bodySmall" style={{ color: colors.ink3, marginTop: 1 }}>
-              {[employee?.designation?.name, employee?.empCode].filter(Boolean).join(' · ') || session?.organizationId}
+              {[employee?.designation?.name, employee?.empCode].filter(Boolean).join(' · ') || organization?.name}
             </Text>
             <Row gap={spacing.sm} style={{ marginTop: spacing.sm }}>
-              <StatusPill status={role === 'EMPLOYEE' ? 'ACTIVE' : 'APPROVED'} />
-              <Text variant="labelSmall" style={{ color: colors.ink3 }}>
-                {role.charAt(0) + role.slice(1).toLowerCase()}
-              </Text>
+              <StatusPill status="ACTIVE" label={session?.accessRole?.name ?? role.charAt(0) + role.slice(1).toLowerCase()} />
             </Row>
           </View>
         </Row>
@@ -108,59 +187,14 @@ export default function MoreScreen() {
       </Card>
 
       <SectionTitle>Workspace</SectionTitle>
-      <Card padded={false}>
-        <View style={{ paddingHorizontal: spacing.lg }}>
-          <MenuRow
-            icon="sitemap-outline"
-            title="Org chart"
-            subtitle="Reporting lines across the company"
-            onPress={() => router.push('/org-chart')}
-          />
-          <Divider />
-          <MenuRow
-            icon="party-popper"
-            title="Holidays"
-            subtitle="Public and company holidays"
-            onPress={() => router.push('/holidays')}
-          />
-          {isAdmin ? <Divider /> : null}
-          {isAdmin ? (
-            <MenuRow
-              icon="office-building-marker-outline"
-              title="Office locations"
-              subtitle="Geofences used for office or remote punches"
-              onPress={() => router.push('/office-locations')}
-            />
-          ) : null}
-          {isAdmin ? <Divider /> : null}
-          {isAdmin ? (
-            <MenuRow
-              icon="shape-outline"
-              title="Structure"
-              subtitle="Departments and designations"
-              onPress={() => router.push('/structure')}
-            />
-          ) : null}
-          {isAdmin ? <Divider /> : null}
-          {isAdmin ? (
-            <MenuRow
-              icon="account-multiple-plus-outline"
-              title="Organization"
-              subtitle="Add existing accounts as members"
-              onPress={() => router.push('/organization')}
-            />
-          ) : null}
-          {isAdmin ? <Divider /> : null}
-          {isAdmin ? (
-            <MenuRow
-              icon="image-outline"
-              title="Company settings"
-              subtitle="Banner, name, time zone and weekly off"
-              onPress={() => router.push('/organization-settings')}
-            />
-          ) : null}
-        </View>
-      </Card>
+      <Menu items={workspace} />
+
+      {admin.length > 0 ? (
+        <>
+          <SectionTitle>Administration</SectionTitle>
+          <Menu items={admin} />
+        </>
+      ) : null}
 
       <SectionTitle>Sync</SectionTitle>
       <SyncStatus detailed />
@@ -169,11 +203,17 @@ export default function MoreScreen() {
       <Card padded={false}>
         <View style={{ paddingHorizontal: spacing.lg }}>
           <MenuRow
+            icon="shield-key-outline"
+            title="Account"
+            subtitle="Password and other devices"
+            onPress={() => router.push('/account')}
+          />
+          <Divider />
+          <MenuRow
             icon="swap-horizontal"
             title="Switch organization"
             subtitle="Pick a different team"
-            onPress={switchOrganization}
-            right={busy ? undefined : undefined}
+            onPress={busy ? undefined : () => void switchOrganization()}
           />
           <Divider />
           <MenuRow
@@ -190,13 +230,13 @@ export default function MoreScreen() {
       <Card>
         <BugholicBadge width={120} style={{ marginBottom: spacing.md, borderWidth: 1, borderColor: colors.line }} />
         <Text variant="bodySmall" style={{ color: colors.ink2, textAlign: 'center' }}>
-          PeoplesHub · v1.0.0
+          PeoplesHub · v{Constants.expoConfig?.version ?? '—'}
         </Text>
         <Text variant="labelSmall" style={{ color: colors.ink3, marginTop: 4 }}>
           API: {API_URL}
         </Text>
         <Text variant="labelSmall" style={{ color: colors.ink3, marginTop: 2 }}>
-          Time zone: Asia/Kolkata · role from Clerk organization
+          Time zone: {timeZone ?? '—'}
         </Text>
       </Card>
 

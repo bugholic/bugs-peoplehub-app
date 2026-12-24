@@ -16,7 +16,7 @@ export function MonthSwitcher({
 
   return (
     <View style={[styles.track, { backgroundColor: colors.surface, borderColor: colors.line }]}>
-      <IconButton icon="chevron-left" size={20} onPress={() => onChange(shiftMonth(month, -1))} />
+      <IconButton icon="chevron-left" accessibilityLabel="Previous month" size={20} onPress={() => onChange(shiftMonth(month, -1))} />
       <View style={styles.label}>
         <Text variant="titleSmall" style={{ color: colors.ink }}>
           {monthLabel(month)}
@@ -33,6 +33,7 @@ export function MonthSwitcher({
       </View>
       <IconButton
         icon="chevron-right"
+        accessibilityLabel="Next month"
         size={20}
         disabled={!canGoForward}
         onPress={() => canGoForward && onChange(shiftMonth(month, 1))}
@@ -46,8 +47,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    borderRadius: radius.pill,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: radius.md,
+    borderWidth: 1,
     paddingHorizontal: spacing.xs,
     minHeight: 52,
   },
