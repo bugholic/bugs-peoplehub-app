@@ -50,6 +50,10 @@ Screens and actions are gated by permission (`can()`) and plan module (`has()`),
 
 ## Changelog
 
+- 2026-12-29: Published 1.0.10, the first public release (`android-v1.0.10` on `bugholic/bugs-peoplehub`): the EAS APK with a hand-made `version.json`, uploaded with `gh release create`. It covers all four CPU types (126 MB); the GitHub workflow builds arm64 only.
+- 2026-12-28: The attendance monthly log lists the newest day first (was oldest first, as on the web). First in version 1.0.10.
+- 2026-12-28: Version 1.0.9 is the first with Firebase (`google-services.json`, project `peoplehub-68686`); the FCM V1 key is uploaded to EAS. Earlier builds can't receive push. Checked on an Android 14 phone: it registered and received a test push.
+- 2026-12-28: The attendance monthly log is the web's table (Date, Status, Mode, First in, Last out, Worked; scrolls sideways) with the web's dot stat tiles, instead of compact rows and icon tiles. Tapping a row still opens the day.
 - 2026-12-28: New logo (three people arm in arm, flat blue) in the app icon, splash, sign-in, favicon and notification icon, and an opening animation (`src/components/logo-splash.tsx`). Icon and native splash need a new build.
 - 2026-12-28: EAS production credentials now use the same signing key as local builds; `production` builds an APK with the version from `app.json`.
 - 2026-12-28: In-app updates: downloads the new APK, checks its SHA-256 and opens Android's installer. Adds `REQUEST_INSTALL_PACKAGES`. Installed versions without it need one last manual install.

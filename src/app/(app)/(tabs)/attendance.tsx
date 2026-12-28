@@ -22,7 +22,6 @@ import {
   SecondaryButton,
   SectionTitle,
   SegmentedControl,
-  StatTile,
   StatusPill,
 } from '@/components/ui';
 import { useLocalQuery, type LocalQuery } from '@/hooks/use-local-query';
@@ -32,7 +31,6 @@ import { useSync } from '@/hooks/use-sync';
 import { errorMessage } from '@/lib/api';
 import {
   currentMonth,
-  dayOfMonth,
   formatDate,
   formatDateLong,
   formatMinutes,
@@ -196,10 +194,10 @@ function MyAttendance({
   const today = applyPendingPunches(thisMonth.data?.days.find((day) => day.date === todayDate) ?? null, pending);
   const summary = attendance.data?.summary;
   const extras = summary ? summaryLine(summary) : '';
-  // Same as the web's monthly log: oldest first, ending today.
+  // Newest first, starting today. The web's monthly log runs oldest first.
   const days = (attendance.data?.days ?? [])
     .filter((day) => day.date <= todayDate)
-    .sort((a, b) => a.date.localeCompare(b.date));
+    .sort((a, b) => b.date.localeCompare(a.date));
 
   return (
     <>
@@ -213,32 +211,20 @@ function MyAttendance({
       {attendance.data && summary ? (
         <>
           <Row gap={spacing.md}>
-            <StatTile label="Present" value={String(summary.present)} icon="check-circle-outline" tone="green" />
-            <StatTile label="Absent" value={String(summary.absent)} icon="close-circle-outline" tone="rose" />
+            <Stat label="Present" value={String(summary.present)} dot="#10b981" />
+            <Stat label="Absent" value={String(summary.absent)} dot="#f43f5e" />
           </Row>
           <Row gap={spacing.md}>
-            <StatTile label="On leave" value={String(summary.leave)} icon="beach" tone="brand" />
-            <StatTile
-              label="Hours worked"
-              value={formatMinutes(summary.workedMinutes)}
-              icon="timer-outline"
-              tone="amber"
-            />
+            <Stat label="On leave" value={String(summary.leave)} dot="#0ea5e9" />
+            <Stat label="Hours worked" value={formatMinutes(summary.workedMinutes)} dot={colors.marigold} />
           </Row>
           {extras ? <Muted>{extras}</Muted> : null}
 
-          <Card padded={false}>
-            {days.map((day, index) => (
-              <View key={day.date}>
-                {index > 0 ? <Divider /> : null}
-                <DayRow
-                  day={day.date === todayDate ? (applyPendingPunches(day, pending) ?? day) : day}
-                  isToday={day.date === todayDate}
-                  onPress={setSelected}
-                />
-              </View>
-            ))}
-          </Card>
+          <LogTable
+            days={days.map((day) => (day.date === todayDate ? (applyPendingPunches(day, pending) ?? day) : day))}
+            today={todayDate}
+            onPress={setSelected}
+          />
         </>
       ) : null}
 
@@ -342,69 +328,126 @@ function dayTags(day: AttendanceDay, colors: AppColors): Tag[] {
   return tags;
 }
 
-function dayTimes(day: AttendanceDay): string {
-  if (!day.checkIn) return day.leaveType ?? '—';
-  return `${formatTime(day.checkIn)} – ${day.openSince ? 'On the clock' : formatTime(day.checkOut)}`;
+/** The web's `Stat`: a coloured dot and label above the figure. */
+function Stat({ label, value, dot }: { label: string; value: string; dot: string }) {
+  const colors = useAppColors();
+  return (
+    <Card style={{ flex: 1 }}>
+      <Row>
+        <View style={[styles.statDot, { backgroundColor: dot }]} />
+        <Muted>{label}</Muted>
+      </Row>
+      <Text variant="headlineSmall" numberOfLines={1} adjustsFontSizeToFit style={[styles.figureText, { color: colors.ink }]}>
+        {value}
+      </Text>
+    </Card>
+  );
 }
 
-function dayDetail(day: AttendanceDay): string {
-  return [
-    day.workedMinutes > 0 && formatMinutes(day.workedMinutes),
-    day.sessions.length > 1 && `${day.sessions.length} sessions`,
-    day.workMode && modeLabel(day.workMode),
-    day.remoteStatus && `HR ${day.remoteStatus.toLowerCase()}`,
-  ]
-    .filter(Boolean)
-    .join(' · ');
-}
+/** Fixed widths keep header and rows aligned; like the web's table it is wider than a phone and scrolls sideways. */
+const COLUMNS = [
+  { label: 'Date', width: 168 },
+  { label: 'Status', width: 132 },
+  { label: 'Mode', width: 184 },
+  { label: 'First in', width: 88 },
+  { label: 'Last out', width: 124 },
+  { label: 'Worked', width: 176 },
+] as const;
 
-function DayRow({
-  day,
-  isToday,
+/** The web's monthly log table (attendance/page.tsx). Tapping a row opens the day, where the web has tooltips. */
+function LogTable({
+  days,
+  today,
   onPress,
 }: {
-  day: AttendanceDay;
-  isToday: boolean;
+  days: AttendanceDay[];
+  today: string;
   onPress: (day: AttendanceDay) => void;
 }) {
   const colors = useAppColors();
-  const detail = dayDetail(day);
-  const tags = dayTags(day, colors);
-
   return (
-    <TouchableRipple
-      onPress={() => onPress(day)}
-      accessibilityRole="button"
-      style={isToday ? { backgroundColor: colors.brandSoft } : undefined}
-    >
-      <Row gap={spacing.md} style={styles.dayRow} align="flex-start">
-        <View style={styles.dayDate}>
-          <Text variant="titleMedium" style={{ color: colors.ink }}>
-            {dayOfMonth(day.date)}
-          </Text>
-          <Text variant="labelSmall" style={{ color: colors.ink3 }}>
-            {weekdayShort(day.date)}
-          </Text>
-        </View>
-        <View style={{ flex: 1, gap: 2 }}>
-          <Text variant="bodyMedium" style={{ color: colors.ink }}>
-            {dayTimes(day)}
-          </Text>
-          {detail ? <Muted>{detail}</Muted> : null}
-          {tags.length > 0 ? (
-            <Row style={{ flexWrap: 'wrap' }}>
-              {tags.map((tag) => (
-                <Text key={tag.label} variant="labelSmall" style={{ color: tag.color }}>
-                  {tag.label}
+    <Card padded={false} style={{ overflow: 'hidden' }}>
+      <ScrollView horizontal>
+        <View>
+          <View style={[styles.tableRow, { backgroundColor: colors.surface2 }]}>
+            {COLUMNS.map((column) => (
+              <View key={column.label} style={[styles.headCell, { width: column.width }]}>
+                <Text variant="labelMedium" style={{ color: colors.ink3 }}>
+                  {column.label}
                 </Text>
-              ))}
-            </Row>
-          ) : null}
+              </View>
+            ))}
+          </View>
+          {days.map((day) => (
+            <View key={day.date}>
+              <Divider />
+              <TouchableRipple
+                onPress={() => onPress(day)}
+                accessibilityRole="button"
+                style={day.date === today ? { backgroundColor: colors.brandSoft } : undefined}
+              >
+                <View style={styles.tableRow}>
+                  {dayCells(day, colors).map((cell, index) => (
+                    <View key={COLUMNS[index].label} style={[styles.cell, { width: COLUMNS[index].width }]}>
+                      {cell}
+                    </View>
+                  ))}
+                </View>
+              </TouchableRipple>
+            </View>
+          ))}
         </View>
-        <StatusPill status={day.status} />
-      </Row>
-    </TouchableRipple>
+      </ScrollView>
+    </Card>
   );
+}
+
+/** One cell per entry in COLUMNS, in the same order. */
+function dayCells(day: AttendanceDay, colors: AppColors): ReactNode[] {
+  const tags = dayTags(day, colors);
+  const value = (text: string) => (
+    <Text variant="bodyMedium" style={[styles.figureText, { color: colors.ink2 }]}>
+      {text}
+    </Text>
+  );
+  const marks = (list: Tag[]) =>
+    list.map((tag) => (
+      <Text key={tag.label} variant="labelSmall" style={{ color: tag.color }}>
+        {tag.label}
+      </Text>
+    ));
+
+  return [
+    <Row key="date">
+      <Text variant="labelLarge" style={{ color: colors.ink }}>
+        {formatDate(day.date)}
+      </Text>
+      <Muted>{weekdayShort(day.date)}</Muted>
+    </Row>,
+    <Row key="status">
+      <StatusPill status={day.status} />
+    </Row>,
+    day.workMode ? (
+      <Row key="mode">
+        <StatusPill status={day.workMode} label={modeLabel(day.workMode)} />
+        {day.remoteStatus ? <Muted>HR {day.remoteStatus.toLowerCase()}</Muted> : null}
+      </Row>
+    ) : (
+      <Muted key="mode">—</Muted>
+    ),
+    value(formatTime(day.checkIn)),
+    <View key="out">
+      {value(day.openSince ? 'On the clock' : formatTime(day.checkOut))}
+      {marks(tags.filter((tag) => tag.note))}
+    </View>,
+    <View key="worked">
+      <Row gap={6}>
+        {value(day.workedMinutes ? formatMinutes(day.workedMinutes) : '—')}
+        {day.sessions.length > 1 ? <Muted>({day.sessions.length} sessions)</Muted> : null}
+      </Row>
+      <Row style={{ flexWrap: 'wrap' }}>{marks(tags.filter((tag) => !tag.note))}</Row>
+    </View>,
+  ];
 }
 
 function DayDialog({ day, onClose }: { day: AttendanceDay | null; onClose: () => void }) {
@@ -756,8 +799,11 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   bandChipText: { color: 'rgba(255,255,255,0.8)' },
-  dayRow: { paddingHorizontal: spacing.lg, paddingVertical: spacing.md },
-  dayDate: { width: 34, alignItems: 'center' },
+  statDot: { width: 8, height: 8, borderRadius: 4 },
+  figureText: { fontVariant: ['tabular-nums'] },
+  tableRow: { flexDirection: 'row', alignItems: 'center' },
+  headCell: { paddingHorizontal: spacing.lg, paddingVertical: 10 },
+  cell: { paddingHorizontal: spacing.lg, paddingVertical: spacing.md },
   figures: { flexDirection: 'row', flexWrap: 'wrap', rowGap: spacing.sm, marginTop: spacing.md },
   figure: { width: '33.33%' },
 });

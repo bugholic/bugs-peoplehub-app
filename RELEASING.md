@@ -49,7 +49,7 @@ To force old versions to update, set `MOBILE_MIN_VERSION` (e.g. `1.0.7`) on the 
 
 ## Push notifications
 
-One-time Firebase setup; until then the app works but More → Phone notifications says it couldn't connect.
+One-time Firebase setup, done 2026-12-28 for project `peoplehub-68686` (first build with it: 1.0.9). The service account key is kept in `C:\Users\ayush\.peoplehub-signing\`. Steps, if it has to be redone:
 
 1. [Firebase console](https://console.firebase.google.com): create a project, add an Android app with package `com.peoplehub.mobile`, download `google-services.json` into this folder and commit it (it holds no secret).
 2. Firebase → Project settings → Service accounts → Generate new private key. **This one is secret; don't commit it.**

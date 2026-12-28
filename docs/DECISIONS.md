@@ -92,3 +92,17 @@ Append-only. To reverse a decision, add a new entry that supersedes it. Decision
 - **Decision:** the native splash shows the mark at 18% opacity on the app's canvas colour (light and dark); `LogoSplash` then draws the full mark over it in the same place. Logo design: web D-62.
 - **Alternatives:** the full logo on the native splash (it would vanish and redraw); an empty native splash (looks stuck on slow starts); Lottie (a new dependency for one line and three circles).
 - **Tradeoffs:** every cold start takes about 2.2 s more before the app can be used, although it loads underneath. The size and colours are kept in step by hand. Skipped with reduced motion.
+
+## 2026-12-28: The attendance log is a sideways-scrolling table, as on the web
+
+- **Context:** the log had the web's data and order but its own compact rows. The owner wants it to look the same as the web.
+- **Decision:** the web's six columns in the web's order, at fixed widths inside a horizontal `ScrollView` (`LogTable` in `(tabs)/attendance.tsx`), plus the web's dot stat tiles.
+- **Alternatives:** keeping the compact rows, which fit the screen without scrolling (rejected by the owner).
+- **Tradeoffs:** later columns need a sideways scroll on a phone, as they do on the web there. Widths are fixed by hand, so a longer label needs a wider column. Home keeps the icon tiles.
+
+## 2026-12-28: The attendance log lists the newest day first
+
+- **Context:** the log ran oldest first like the web, so late in the month today was at the bottom of a long table.
+- **Decision:** sort descending by date in `MyAttendance` (`(tabs)/attendance.tsx`), at the owner's request. Supersedes only the row order implied by "The attendance log is a sideways-scrolling table, as on the web".
+- **Alternatives:** keeping the web's order (rejected by the owner).
+- **Tradeoffs:** the row order differs from the web, which the owner wants to keep oldest first.

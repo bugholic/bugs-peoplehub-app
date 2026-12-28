@@ -100,10 +100,6 @@ export function weekdayShort(value: string): string {
   return new Intl.DateTimeFormat('en-GB', { weekday: 'short', timeZone: 'UTC' }).format(isoToDate(value.slice(0, 10)));
 }
 
-export function dayOfMonth(value: string): string {
-  return value.slice(8, 10);
-}
-
 export function formatTime(instant: string | null | undefined): string {
   if (!instant) return '—';
   const date = new Date(instant);
