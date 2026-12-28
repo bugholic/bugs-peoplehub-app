@@ -57,3 +57,38 @@ Append-only. To reverse a decision, add a new entry that supersedes it. Decision
 - **Decision:** `ToastAndroid`; text longer than about two lines goes to a native alert, because Android 12+ cuts toasts off there. iOS has no toast, so it uses an alert.
 - **Alternatives:** a narrower custom toast (explicitly not wanted).
 - **Tradeoffs:** no colour or icon per tone, and the system sets the position.
+
+## 2026-12-28: The app downloads and installs its own updates
+
+- **Context:** the APK is handed out directly, so no store updates it. The owner chose an in-app download over opening the browser.
+- **Decision:** download to the cache, verify SHA-256, open Android's installer. The version comes from our API, which reads `version.json` from the GitHub release.
+- **Alternatives:** a browser download (no extra permission, but the person has to find and open the file); asking the GitHub API from each phone (60 requests an hour per IP, shared by an office); `expo-updates` (JavaScript changes only, could be added later).
+- **Tradeoffs:** `REQUEST_INSTALL_PACKAGES` would need justifying on Google Play. Android always asks the person to confirm. The whole APK is downloaded each time.
+
+## 2026-12-28: Expo push service
+
+- **Context:** notifications were only polled while the app was open.
+- **Decision:** Expo push tokens, sent from the server's `notify()`.
+- **Alternatives:** FCM directly (no third party, but service account signing and a separate APNs path on our server).
+- **Tradeoffs:** titles and bodies pass through Expo and Google. A phone gets pushes only for the organization that is active on it. The app asks for permission right after sign-in, once.
+
+## 2026-12-28: EAS uses the same signing key as local and GitHub builds
+
+- **Decision:** the default EAS Android credentials now hold the PeopleHub upload key (SHA-256 `DA:5A:4C:87…32:74`), replacing the key EAS had (`8C:75:D2:C9…24:62`).
+- **Context:** Android only installs an update signed with the same key, so an EAS build could not update an installed app.
+- **Alternatives:** a second EAS credentials set (rejected: builds use the default one).
+- **Tradeoffs:** Expo now holds a copy of the key. Apps installed from earlier EAS builds signed with the old key can't be updated and must be reinstalled. The old key is backed up outside the repo.
+
+## 2026-12-28: EAS production builds an APK with the app's own version code
+
+- **Decision:** `eas.json` uses `appVersionSource: "local"` without `autoIncrement`, and `buildType: "apk"` for `production`. `version` in `app.json` is now 1.0.7 instead of 1.0.0.
+- **Context:** the updater compares version codes derived from the version (1.0.7 is 10007). EAS's own counter ignores that scheme, and an AAB can't be installed directly.
+- **Alternatives:** `APP_VERSION` in `eas.json` (rejected: a second place to maintain).
+- **Tradeoffs:** `version` in `app.json` must be raised by hand before each EAS build. GitHub releases still take it from the tag.
+
+## 2026-12-28: The opening animation continues from the native splash
+
+- **Context:** the logo should animate when the app opens, but Android always shows its own static splash until JavaScript is ready.
+- **Decision:** the native splash shows the mark at 18% opacity on the app's canvas colour (light and dark); `LogoSplash` then draws the full mark over it in the same place. Logo design: web D-62.
+- **Alternatives:** the full logo on the native splash (it would vanish and redraw); an empty native splash (looks stuck on slow starts); Lottie (a new dependency for one line and three circles).
+- **Tradeoffs:** every cold start takes about 2.2 s more before the app can be used, although it loads underneath. The size and colours are kept in step by hand. Skipped with reduced motion.

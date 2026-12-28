@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Linking, StyleSheet, View } from 'react-native';
 import { Button, Icon, Text } from 'react-native-paper';
 
-import { Card, Divider, Row } from '@/components/ui';
+import { Card, Divider, Row, SectionTitle } from '@/components/ui';
 import { useOnlineApi } from '@/hooks/use-online-api';
 import type { AsyncState } from '@/hooks/use-async';
 import { errorMessage } from '@/lib/api';
@@ -17,7 +17,7 @@ const GOOGLE_CALENDAR_SCOPE = 'https://www.googleapis.com/auth/calendar.events.r
 /**
  * Optional "Upcoming events" card on the home screen. Asks first: nothing is requested
  * from Google until the person taps Allow; then Google's consent screen (through Better
- * Auth's incremental authorization on their Google account) grants read-only calendar access.
+ * Auth's incremental authorization on their Google account) grants read-only calendar access. Same as the web's dashboard/calendar-card.tsx.
  */
 export function CalendarCard({ calendar }: { calendar: AsyncState<CalendarFeed> }) {
   const colors = useAppColors();
@@ -70,9 +70,21 @@ export function CalendarCard({ calendar }: { calendar: AsyncState<CalendarFeed> 
     }
   }
 
-  if (!feed || feed.status === 'declined') return null;
+  if (!feed || feed.status === 'declined' || feed.status === 'disabled') return null;
 
   return (
+    <>
+    <SectionTitle
+      action={
+        feed.status !== 'not_asked' ? (
+          <Button compact mode="text" textColor={colors.ink3} onPress={decline} disabled={busy}>
+            Turn off
+          </Button>
+        ) : undefined
+      }
+    >
+      Upcoming events
+    </SectionTitle>
     <Card>
       {feed.status === 'not_asked' ? (
         <View style={{ gap: spacing.md }}>
@@ -95,7 +107,7 @@ export function CalendarCard({ calendar }: { calendar: AsyncState<CalendarFeed> 
               Not now
             </Button>
             <Button mode="contained" onPress={connect} loading={busy} disabled={busy}>
-              Allow access
+              Allow calendar access
             </Button>
           </Row>
         </View>
@@ -104,13 +116,10 @@ export function CalendarCard({ calendar }: { calendar: AsyncState<CalendarFeed> 
       {feed.status === 'needs_permission' ? (
         <View style={{ gap: spacing.sm }}>
           <Text variant="bodySmall" style={{ color: colors.ink2 }}>
-            PeoplesHub needs permission from Google to read your calendar
-            {feed.accountEmail ? ` (${feed.accountEmail})` : ''}.
+            {feed.message ??
+              `PeoplesHub needs permission from Google to read your calendar${feed.accountEmail ? ` (${feed.accountEmail})` : ''}.`}
           </Text>
           <Row gap={spacing.sm} style={{ justifyContent: 'flex-end' }}>
-            <Button mode="text" onPress={decline} disabled={busy}>
-              Turn off
-            </Button>
             <Button mode="contained" onPress={connect} loading={busy} disabled={busy}>
               Grant access
             </Button>
@@ -129,7 +138,7 @@ export function CalendarCard({ calendar }: { calendar: AsyncState<CalendarFeed> 
         </Row>
       ) : null}
 
-      {feed.status === 'connected' ? <EventList events={feed.events} onTurnOff={decline} busy={busy} /> : null}
+      {feed.status === 'connected' ? <EventList events={feed.events} /> : null}
 
       {error ? (
         <Text variant="bodySmall" style={{ color: colors.bad, marginTop: spacing.sm }}>
@@ -137,71 +146,91 @@ export function CalendarCard({ calendar }: { calendar: AsyncState<CalendarFeed> 
         </Text>
       ) : null}
     </Card>
+    </>
   );
 }
 
-function EventList({ events, onTurnOff, busy }: { events: CalendarEvent[]; onTurnOff: () => void; busy: boolean }) {
+const eventDay = (event: CalendarEvent) => (event.allDay ? event.start.slice(0, 10) : todayIso(new Date(event.start)));
+
+function EventList({ events }: { events: CalendarEvent[] }) {
   const colors = useAppColors();
+  if (events.length === 0) {
+    return (
+      <Text variant="bodySmall" style={{ color: colors.ink3 }}>
+        Nothing on your calendar for the next 7 days.
+      </Text>
+    );
+  }
+  const groups = new Map<string, CalendarEvent[]>();
+  for (const event of events) {
+    const day = eventDay(event);
+    groups.set(day, [...(groups.get(day) ?? []), event]);
+  }
+
   return (
-    <View>
-      {events.length === 0 ? (
-        <Text variant="bodySmall" style={{ color: colors.ink3 }}>
-          Nothing on your calendar for the next 7 days.
-        </Text>
-      ) : (
-        events.map((event, index) => (
-          <View key={event.id}>
-            {index > 0 ? <Divider /> : null}
-            <Row gap={spacing.md} style={styles.event}>
-              <View style={{ width: 86 }}>
-                <Text variant="labelSmall" style={{ color: colors.ink3 }}>
-                  {dayLabel(event)}
-                </Text>
-                <Text variant="labelMedium" style={{ color: colors.ink2 }}>
-                  {event.allDay ? 'All day' : formatTime(event.start)}
-                </Text>
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text
-                  variant="bodyMedium"
-                  style={{ color: colors.ink }}
-                  numberOfLines={1}
-                  onPress={event.htmlLink ? () => Linking.openURL(event.htmlLink!) : undefined}
-                >
-                  {event.title}
-                </Text>
-                {event.location ? (
-                  <Text variant="labelSmall" style={{ color: colors.ink3 }} numberOfLines={1}>
-                    {event.location}
-                  </Text>
-                ) : null}
-              </View>
-              {event.meetingUrl ? (
-                <Button compact mode="contained-tonal" onPress={() => Linking.openURL(event.meetingUrl!)}>
-                  Join
-                </Button>
-              ) : null}
-            </Row>
-          </View>
-        ))
-      )}
-      <Button mode="text" compact onPress={onTurnOff} disabled={busy} style={{ alignSelf: 'flex-end', marginTop: spacing.xs }}>
-        Turn off calendar
-      </Button>
+    <View style={{ gap: spacing.lg }}>
+      {[...groups].map(([day, list]) => (
+        <View key={day}>
+          <Text variant="labelSmall" style={[styles.day, { color: colors.ink3 }]}>
+            {dayLabel(day)}
+          </Text>
+          {list.map((event, index) => (
+            <View key={event.id}>
+              {index > 0 ? <Divider /> : null}
+              <EventRow event={event} />
+            </View>
+          ))}
+        </View>
+      ))}
     </View>
   );
 }
 
-function dayLabel(event: CalendarEvent) {
-  const day = event.allDay ? event.start.slice(0, 10) : todayIso(new Date(event.start));
+function EventRow({ event }: { event: CalendarEvent }) {
+  const colors = useAppColors();
+  return (
+    <Row gap={spacing.md} align="flex-start" style={styles.event}>
+      <Text variant="bodySmall" style={[styles.time, { color: colors.ink3 }]}>
+        {event.allDay ? 'All day' : `${formatTime(event.start)}–${formatTime(event.end)}`}
+      </Text>
+      <View style={{ flex: 1 }}>
+        <Text
+          variant="bodyMedium"
+          style={{ color: colors.ink }}
+          numberOfLines={1}
+          onPress={event.htmlLink ? () => Linking.openURL(event.htmlLink!) : undefined}
+        >
+          {event.title}
+        </Text>
+        {event.location ? (
+          <Row gap={2}>
+            <Icon source="map-marker-outline" size={12} color={colors.ink3} />
+            <Text variant="labelSmall" style={{ color: colors.ink3, flex: 1 }} numberOfLines={1}>
+              {event.location}
+            </Text>
+          </Row>
+        ) : null}
+      </View>
+      {event.meetingUrl ? (
+        <Button compact mode="outlined" onPress={() => Linking.openURL(event.meetingUrl!)}>
+          Join
+        </Button>
+      ) : null}
+    </Row>
+  );
+}
+
+function dayLabel(day: string) {
   if (day === todayIso()) return 'Today';
   if (day === todayIso(new Date(Date.now() + 86_400_000))) return 'Tomorrow';
-  return new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).format(
+  return new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'short', timeZone: 'UTC' }).format(
     new Date(`${day}T00:00:00Z`),
   );
 }
 
 const styles = StyleSheet.create({
   icon: { width: 38, height: 38, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center' },
-  event: { paddingVertical: spacing.sm, alignItems: 'center' },
+  day: { textTransform: 'uppercase', letterSpacing: 0.6, marginBottom: spacing.xs },
+  event: { paddingVertical: spacing.sm },
+  time: { width: 96, paddingTop: 2, fontVariant: ['tabular-nums'] },
 });

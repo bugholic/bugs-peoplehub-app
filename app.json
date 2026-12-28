@@ -2,7 +2,7 @@
   "expo": {
     "name": "PeoplesHub",
     "slug": "peoplehub",
-    "version": "1.0.0",
+    "version": "1.0.7",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "peoplehub",
@@ -14,10 +14,11 @@
       "package": "com.peoplehub.mobile",
       "permissions": [
         "ACCESS_COARSE_LOCATION",
-        "ACCESS_FINE_LOCATION"
+        "ACCESS_FINE_LOCATION",
+        "REQUEST_INSTALL_PACKAGES"
       ],
       "adaptiveIcon": {
-        "backgroundColor": "#000000",
+        "backgroundColor": "#0080cc",
         "foregroundImage": "./assets/images/android-icon-foreground.png"
       },
       "predictiveBackGestureEnabled": false
@@ -31,15 +32,27 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#000000",
+          "backgroundColor": "#f8f9fc",
           "image": "./assets/images/splash-icon.png",
-          "imageWidth": 260
+          "dark": {
+            "backgroundColor": "#0b0c11",
+            "image": "./assets/images/splash-icon-dark.png"
+          },
+          "imageWidth": 140
         }
       ],
       "expo-secure-store",
       "expo-web-browser",
       "@react-native-community/datetimepicker",
       "expo-background-task",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/images/notification-icon.png",
+          "color": "#007fc8",
+          "defaultChannel": "default"
+        }
+      ],
       [
         "expo-widgets",
         {

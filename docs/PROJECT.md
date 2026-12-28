@@ -8,6 +8,7 @@ Expo (SDK 58, React Native 0.88) client for the PeopleHub HRMS in `../peoplehub`
 |---|---|
 | `EXPO_PUBLIC_API_URL` | Web/API origin. Must equal the server's `BETTER_AUTH_URL` origin. Baked in at build time |
 | `EXPO_PUBLIC_APP_TZ` | Zone used until `/api/me` returns the person's own |
+| `GOOGLE_SERVICES_JSON` | Build time, optional: path of the Firebase config. Default `./google-services.json`. Without the file the app builds, but push stays off |
 
 Release signing variables are listed in `RELEASING.md`.
 
@@ -37,6 +38,8 @@ Every release must be signed with the same key, or phones refuse the update (`IN
 | Attendance | Month and day view with late/early/OT/auto-closed/edited marks, corrections, remote work, team report, shifts, office locations | CSV import, editing records |
 | Leave | Balances, apply (single and combined), requests, approvals, return early, revoke, leave types, holidays | |
 | People | Directory, profile sections, inline edits, balances and adjustments, add employee, organization chart | |
+| Updates (Android) | Checks for a new version on start and every 30 minutes on return; Home and More show the download button; blocks the app below the server's minimum version | |
+| Push | Notifications on the phone, tap opens the screen; on/off under More → Phone notifications | |
 | More | Notifications, members and invitations, organization settings, departments and designations, sync status | Roles editor, email delivery, MCP |
 
 Screens and actions are gated by permission (`can()`) and plan module (`has()`), never by role name.
@@ -47,6 +50,11 @@ Screens and actions are gated by permission (`can()`) and plan module (`has()`),
 
 ## Changelog
 
+- 2026-12-28: New logo (three people arm in arm, flat blue) in the app icon, splash, sign-in, favicon and notification icon, and an opening animation (`src/components/logo-splash.tsx`). Icon and native splash need a new build.
+- 2026-12-28: EAS production credentials now use the same signing key as local builds; `production` builds an APK with the version from `app.json`.
+- 2026-12-28: In-app updates: downloads the new APK, checks its SHA-256 and opens Android's installer. Adds `REQUEST_INSTALL_PACKAGES`. Installed versions without it need one last manual install.
+- 2026-12-28: Push notifications (`expo-notifications`). Needs a new native build and the Firebase setup in `RELEASING.md`.
+- 2026-12-28: Calendars match the web: the attendance log ends at today, oldest first; Upcoming events is grouped by day with start and end times. Approvers land on their team's corrections.
 - 2026-12-24: The widget checks in and out in the background (`modules/widget-punch`, `src/lib/widget-punch.ts`). Needs a new native build.
 - 2026-12-24: Fixed: the app never updated the widget, because Metro picked the no-op `attendance-widget.ts` over `attendance-widget.android.tsx`.
 - 2026-12-24: Fixed: photo and banner uploads failed with "Unsupported FormDataPart implementation" (`src/lib/upload.ts`). Network failures show a readable message again.

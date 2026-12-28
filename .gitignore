@@ -17,6 +17,11 @@ expo-env.d.ts
 *.p12
 *.key
 *.mobileprovision
+# FCM / Google Play service account keys (google-services.json is not secret and is committed)
+*service-account*.json
+*firebase-adminsdk*.json
+# EAS signing credentials (plain-text passwords)
+credentials.json
 
 # Metro
 .metro-health-check*

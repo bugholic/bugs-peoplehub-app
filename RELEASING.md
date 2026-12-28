@@ -17,6 +17,8 @@ Stable download link (the web app's `NEXT_PUBLIC_ANDROID_APK_URL`):
 The version comes from the tag: `versionName` = `1.0.1`, `versionCode` = `10001`
 (`major*10000 + minor*100 + patch`, computed in `app.config.js`). Minor and patch go up to 99.
 A version must be higher than the last one, or phones refuse the update.
+To build with EAS instead, raise `version` in `app.json` first, then run `npx eas-cli@latest build -p android --profile production`. This does not publish the release or `version.json`, so installed apps are not offered it.
+
 To rebuild without a tag: Actions → "Release Android APK" → Run workflow, enter the version.
 
 Deploy the web app first when a release depends on new API routes. The first Better Auth release does: it needs
@@ -36,6 +38,25 @@ The upload key lives in `C:\Users\ayush\.peoplehub-signing\` (outside the repo).
 lost, new APKs can't be installed over existing ones; every user would have to uninstall first.
 
 Certificate SHA-256: `DA:5A:4C:87:68:16:42:A8:39:99:78:E6:A5:2C:1C:AC:39:15:86:D7:EF:3D:DB:77:D6:6E:D7:82:C5:D9:32:74`
+
+## In-app updates
+
+The workflow also publishes `version.json` (version, tag URL of the APK, SHA-256, size). The web app serves it at `GET /api/mobile/version`, cached for 5 minutes, and installed apps (1.0.7 and later) offer the update. Nothing else to do per release.
+
+What people see the first time: Android asks them to allow installs from PeoplesHub, then they tap Update again (the download is kept). Google Play Protect may offer to scan an app it doesn't know; "More details" → "Install without scanning" also continues.
+
+To force old versions to update, set `MOBILE_MIN_VERSION` (e.g. `1.0.7`) on the web app in Vercel and redeploy. It never blocks more than the published version can fix.
+
+## Push notifications
+
+One-time Firebase setup; until then the app works but More → Phone notifications says it couldn't connect.
+
+1. [Firebase console](https://console.firebase.google.com): create a project, add an Android app with package `com.peoplehub.mobile`, download `google-services.json` into this folder and commit it (it holds no secret).
+2. Firebase → Project settings → Service accounts → Generate new private key. **This one is secret; don't commit it.**
+3. `npx eas-cli@latest credentials` → Android → production → Google Service Account → FCM V1 → upload that key.
+4. Release a new version.
+
+If "enhanced push security" is turned on for the Expo project, set `EXPO_ACCESS_TOKEN` on the web app.
 
 ## One-time setup
 

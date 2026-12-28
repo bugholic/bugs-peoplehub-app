@@ -2,6 +2,7 @@ import { Stack } from 'expo-router';
 
 import { MeProvider } from '@/hooks/use-me';
 import { PunchSyncProvider } from '@/hooks/use-punch-sync';
+import { PushProvider } from '@/hooks/use-push';
 import { SyncProvider } from '@/hooks/use-sync';
 
 export default function AppLayout() {
@@ -10,6 +11,7 @@ export default function AppLayout() {
     <SyncProvider>
     <MeProvider>
       <PunchSyncProvider>
+      <PushProvider>
       <Stack screenOptions={{ headerShown: false }}>
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="employee/[id]" />
@@ -28,6 +30,7 @@ export default function AppLayout() {
         <Stack.Screen name="leave/apply" options={{ presentation: 'modal' }} />
         <Stack.Screen name="attendance/regularize" options={{ presentation: 'modal' }} />
       </Stack>
+      </PushProvider>
       </PunchSyncProvider>
     </MeProvider>
     </SyncProvider>

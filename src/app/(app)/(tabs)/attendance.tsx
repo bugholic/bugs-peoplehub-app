@@ -88,7 +88,8 @@ export default function AttendanceScreen() {
 
   const [month, setMonth] = useState(currentMonth());
   const [reportMonth, setReportMonth] = useState(currentMonth());
-  const [regChoice, setRegScope] = useState<'mine' | 'team'>('mine');
+  // Approvers start on their team's requests, like on the web: that's where the notification link sends them.
+  const [regChoice, setRegScope] = useState<'mine' | 'team'>('team');
   const [remoteChoice, setRemoteScope] = useState<'mine' | 'all'>('mine');
   const regScope = isApprover ? regChoice : 'mine';
   const remoteScope = isHr ? remoteChoice : 'mine';
@@ -195,6 +196,10 @@ function MyAttendance({
   const today = applyPendingPunches(thisMonth.data?.days.find((day) => day.date === todayDate) ?? null, pending);
   const summary = attendance.data?.summary;
   const extras = summary ? summaryLine(summary) : '';
+  // Same as the web's monthly log: oldest first, ending today.
+  const days = (attendance.data?.days ?? [])
+    .filter((day) => day.date <= todayDate)
+    .sort((a, b) => a.date.localeCompare(b.date));
 
   return (
     <>
@@ -223,7 +228,7 @@ function MyAttendance({
           {extras ? <Muted>{extras}</Muted> : null}
 
           <Card padded={false}>
-            {attendance.data.days.map((day, index) => (
+            {days.map((day, index) => (
               <View key={day.date}>
                 {index > 0 ? <Divider /> : null}
                 <DayRow

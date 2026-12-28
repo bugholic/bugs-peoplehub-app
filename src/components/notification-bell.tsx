@@ -11,7 +11,7 @@ import { useAppColors } from '@/theme';
 export const NOTIFICATIONS_KEY = '/api/notifications?limit=50';
 const POLL_MS = 60_000;
 
-/** Header bell with the unread count; opens the notifications screen. No push yet, so it polls like the web. */
+/** Header bell with the unread count; opens the notifications screen. Polls like the web, since push may be off. */
 export function NotificationBell({ color }: { color: string }) {
   const colors = useAppColors();
   const { data, reload } = useLocalQuery<NotificationFeed>(NOTIFICATIONS_KEY);

@@ -1,23 +1,34 @@
 import Constants from 'expo-constants';
 import { router, type Href } from 'expo-router';
 import { useState } from 'react';
-import { Alert, View } from 'react-native';
+import { Alert, Linking, View } from 'react-native';
 import { Button, Text } from 'react-native-paper';
 
+import { UpdateCard } from '@/components/app-update';
 import { Avatar } from '@/components/avatar';
 import { BugholicBadge } from '@/components/brand';
 import { Card, Divider, Header, MenuRow, Row, Screen, SectionTitle, StatusPill } from '@/components/ui';
 import { SyncStatus } from '@/components/sync-status';
 import { clearPolicyFiles } from '@/components/policies-card';
+import { useAppUpdate } from '@/hooks/use-app-update';
 import { useMe } from '@/hooks/use-me';
 import { usePunchSync } from '@/hooks/use-punch-sync';
-import { API_URL } from '@/lib/api';
+import { usePush } from '@/hooks/use-push';
+import { API_URL, errorMessage } from '@/lib/api';
+import { canSelfUpdate } from '@/lib/app-update';
 import { authClient, authErrorMessage, signOut } from '@/lib/auth-client';
 import { syncEngine } from '@/lib/sync/engine';
 import { useAppColors, spacing } from '@/theme';
 import { useToast } from '@/components/toast';
 
 type MenuItem = { icon: string; title: string; subtitle: string; href: Href };
+
+const PUSH_SUBTITLE = {
+  loading: 'Checking…',
+  on: 'On. Change in the system settings',
+  off: 'Off. Tap to turn on',
+  failed: "Couldn't connect this phone. Tap to try again",
+};
 
 const visible = (items: (MenuItem | false)[]) => items.filter((item): item is MenuItem => item !== false);
 
@@ -42,6 +53,20 @@ export default function MoreScreen() {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const punches = usePunchSync();
+  const push = usePush();
+  const { release, check } = useAppUpdate();
+  const [checking, setChecking] = useState(false);
+
+  async function checkForUpdate() {
+    setChecking(true);
+    try {
+      if (!(await check())) toast.info('You have the latest version.');
+    } catch (error) {
+      toast.error(errorMessage(error));
+    } finally {
+      setChecking(false);
+    }
+  }
 
   const name = employee ? `${employee.firstName} ${employee.lastName}`.trim() : (session?.name ?? 'You');
 
@@ -209,6 +234,17 @@ export default function MoreScreen() {
             onPress={() => router.push('/account')}
           />
           <Divider />
+          {push.status !== 'unsupported' ? (
+            <>
+              <MenuRow
+                icon={push.status === 'on' ? 'bell-ring-outline' : 'bell-off-outline'}
+                title="Phone notifications"
+                subtitle={PUSH_SUBTITLE[push.status]}
+                onPress={() => void (push.status === 'on' ? Linking.openSettings() : push.enable()).catch(() => undefined)}
+              />
+              <Divider />
+            </>
+          ) : null}
           <MenuRow
             icon="swap-horizontal"
             title="Switch organization"
@@ -227,6 +263,7 @@ export default function MoreScreen() {
       </Card>
 
       <SectionTitle>About</SectionTitle>
+      {release ? <UpdateCard style={{ marginBottom: spacing.md }} /> : null}
       <Card>
         <BugholicBadge width={120} style={{ marginBottom: spacing.md, borderWidth: 1, borderColor: colors.line }} />
         <Text variant="bodySmall" style={{ color: colors.ink2, textAlign: 'center' }}>
@@ -238,6 +275,11 @@ export default function MoreScreen() {
         <Text variant="labelSmall" style={{ color: colors.ink3, marginTop: 2 }}>
           Time zone: {timeZone ?? '—'}
         </Text>
+        {canSelfUpdate && !release ? (
+          <Button compact icon="refresh" loading={checking} disabled={checking} onPress={() => void checkForUpdate()} style={{ marginTop: spacing.sm }}>
+            Check for updates
+          </Button>
+        ) : null}
       </Card>
 
     </Screen>

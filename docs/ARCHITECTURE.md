@@ -4,8 +4,8 @@
 
 `index.ts` is the entry point: it registers the background sync and widget punch tasks, then loads `expo-router/entry`. Background starts load no route module, so tasks can't be registered in a layout.
 
-`src/app/_layout.tsx`: `AuthProvider` → `PaperProvider` → root `Stack` with `Stack.Protected` guards: `sign-in` / `forgot-password` (signed out), `select-org` (no active organization), `(app)` (signed in).
-`src/app/(app)/_layout.tsx`: `SyncProvider` → `MeProvider` → `PunchSyncProvider` → `Stack`.
+`src/app/_layout.tsx`: `AuthProvider` → `PaperProvider` → `AppUpdateProvider` → root `Stack` with `Stack.Protected` guards: `sign-in` / `forgot-password` (signed out), `select-org` (no active organization), `(app)` (signed in).
+`src/app/(app)/_layout.tsx`: `SyncProvider` → `MeProvider` → `PunchSyncProvider` → `PushProvider` → `Stack`.
 
 ## Auth
 
@@ -39,6 +39,19 @@
 - Both `attendance-widget` files must have the same extension (`.tsx`), or Metro resolves the no-op one on Android.
 - Sign-out clears the engine identity in the root layout, which resets the widget.
 
+## In-app updates (Android)
+
+- `src/hooks/use-app-update.tsx` asks `GET /api/mobile/version` (public) and compares `versionCode` with `Application.nativeBuildVersion`. Off in `__DEV__`.
+- `src/lib/app-update.ts`: `File.createDownloadTask` into `cache/updates`, SHA-256 and size check, then `ACTION_VIEW` on the file's `content://` URI with read permission. Android asks once to allow installs from PeoplesHub and refuses an APK signed with another key.
+- `src/components/app-update.tsx`: `UpdateCard` (Home, More) and `UpdateRequired`, a full-screen modal when the installed version is below `minVersionCode`.
+- The release data is `version.json`, written by the release workflow from the built APK.
+
+## Push notifications
+
+- `src/lib/push.ts`: handler, Android channel `default` (content hidden on a locked screen that hides sensitive content), Expo push token → `POST /api/me/push-devices`.
+- `src/hooks/use-push.tsx` asks for permission once, registers for each session and organization, retries when the app returns, and refreshes the notification list when a push arrives. A tap marks the notification read and opens `appRoute(link)`.
+- Sign-out: the server's `PushDevice` row goes with the session; `clearPush()` in the root layout also invalidates the token, for a sign-out without a network.
+
 ## Fake location checks
 
 `punch()` in `src/hooks/use-punch-sync.tsx` refuses, before anything is queued, when Android's Developer options are on (`modules/device-integrity`, a local Expo module reading `Settings.Global.DEVELOPMENT_SETTINGS_ENABLED`) or when the fix is `mocked` (`expo-location`). `src/lib/location-integrity.ts` holds the policy and the message. The Developer options check is off in `__DEV__` builds. The API does not check either.
@@ -52,6 +65,7 @@
 - `src/theme.ts`: the web's `globals.css` tokens as sRGB hex; 4px radius everywhere except pills and avatars.
 - `src/components/ui.tsx`: `Screen`, `Header`, `Card`, `StatTile`, `StatusPill`, `Notice`, `SegmentedControl`, fields and buttons.
 - `src/components/office-scene.tsx`: `DeskScene`, `CommuterStreet`, `DeskSetupScreen`; `src/components/loaders.tsx`: `Spinner`. Each moving part is an `Animated.View` around its own SVG layer; reduced motion shows a still frame.
+- `src/components/logo-splash.tsx`: `LogoSplash`, the opening animation. `RootNavigator` mounts it over the `Stack` once fonts and the session are ready, as the native splash hides. Its size, colours and background must match `expo-splash-screen` in `app.json`. The logo's masters are the SVGs in `../peoplehub/public/brand`.
 
 ## Routes (`src/app/(app)`)
 
@@ -69,4 +83,4 @@
 
 ## Code copied from the web
 
-Keep in step by hand: `src/lib/week-off.ts`, `year-cycle.ts`, `profile-fields.ts`, `leave.ts` (split rules), `src/components/employee/phone.ts`.
+Keep in step by hand: `src/components/calendar-card.tsx` (web `dashboard/calendar-card.tsx`), `src/lib/week-off.ts`, `year-cycle.ts`, `profile-fields.ts`, `leave.ts` (split rules), `src/components/employee/phone.ts`.

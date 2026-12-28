@@ -12,7 +12,11 @@ import { useEffect } from 'react';
 import { useColorScheme } from 'react-native';
 import { PaperProvider } from 'react-native-paper';
 
+import { UpdateRequired } from '@/components/app-update';
+import { LogoSplash } from '@/components/logo-splash';
+import { AppUpdateProvider } from '@/hooks/use-app-update';
 import { AuthProvider, useAuth } from '@/hooks/use-auth';
+import { clearPush } from '@/lib/push';
 import { syncEngine } from '@/lib/sync/engine';
 import { startWidgetSync } from '@/lib/widget-state';
 import { darkTheme, lightTheme, palette } from '@/theme';
@@ -33,7 +37,10 @@ export default function RootLayout() {
     <AuthProvider>
       <PaperProvider theme={dark ? darkTheme : lightTheme}>
         <StatusBar style={dark ? 'light' : 'dark'} />
-        <RootNavigator fontsLoaded={fontsLoaded} dark={dark} />
+        <AppUpdateProvider>
+          <RootNavigator fontsLoaded={fontsLoaded} dark={dark} />
+          <UpdateRequired />
+        </AppUpdateProvider>
       </PaperProvider>
     </AuthProvider>
   );
@@ -54,28 +61,35 @@ function RootNavigator({ fontsLoaded, dark }: { fontsLoaded: boolean; dark: bool
   useEffect(() => {
     if (signedOut) syncEngine.clearIdentity().catch(() => undefined);
   }, [signedOut]);
+  const noAccount = isLoaded && !isSignedIn;
+  useEffect(() => {
+    if (noAccount) void clearPush();
+  }, [noAccount]);
 
   if (!ready) return null;
 
   return (
-    <Stack
-      screenOptions={{
-        headerShown: false,
-        contentStyle: { backgroundColor: dark ? palette.dark.canvas : palette.light.canvas },
-        animation: 'fade',
-      }}
-    >
-      <Stack.Protected guard={!isSignedIn}>
-        <Stack.Screen name="sign-in" />
-        <Stack.Screen name="forgot-password" />
-      </Stack.Protected>
-      <Stack.Screen name="sso-callback" />
-      <Stack.Protected guard={Boolean(isSignedIn && !orgId)}>
-        <Stack.Screen name="select-org" />
-      </Stack.Protected>
-      <Stack.Protected guard={Boolean(isSignedIn && orgId)}>
-        <Stack.Screen name="(app)" />
-      </Stack.Protected>
-    </Stack>
+    <>
+      <Stack
+        screenOptions={{
+          headerShown: false,
+          contentStyle: { backgroundColor: dark ? palette.dark.canvas : palette.light.canvas },
+          animation: 'fade',
+        }}
+      >
+        <Stack.Protected guard={!isSignedIn}>
+          <Stack.Screen name="sign-in" />
+          <Stack.Screen name="forgot-password" />
+        </Stack.Protected>
+        <Stack.Screen name="sso-callback" />
+        <Stack.Protected guard={Boolean(isSignedIn && !orgId)}>
+          <Stack.Screen name="select-org" />
+        </Stack.Protected>
+        <Stack.Protected guard={Boolean(isSignedIn && orgId)}>
+          <Stack.Screen name="(app)" />
+        </Stack.Protected>
+      </Stack>
+      <LogoSplash />
+    </>
   );
 }

@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { Button, Icon, Text } from 'react-native-paper';
 
+import { UpdateCard } from '@/components/app-update';
 import { Avatar } from '@/components/avatar';
 import { CalendarCard } from '@/components/calendar-card';
 import { HeroSheetScreen } from '@/components/hero';
@@ -235,6 +236,7 @@ export default function HomeScreen() {
             />
           ) : null}
           <SyncStatus style={{ marginTop: spacing.md }} />
+          <UpdateCard style={{ marginTop: spacing.md }} />
 
           {actions.length > 0 ? (
             <>
@@ -284,10 +286,7 @@ export default function HomeScreen() {
           ) : null}
 
           {calendar.data && calendar.data.status !== 'declined' && calendar.data.status !== 'disabled' ? (
-            <>
-              <SectionTitle>Upcoming events</SectionTitle>
-              <CalendarCard calendar={calendar} />
-            </>
+            <CalendarCard calendar={calendar} />
           ) : calendar.data?.status === 'declined' ? (
             <>
               <SectionTitle>Upcoming events</SectionTitle>

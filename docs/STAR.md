@@ -8,3 +8,10 @@ Append-only.
 - **Task:** punch from the widget with the app closed, without a new location permission and without creating false remote-work records.
 - **Action:** used Android's exemption for foreground services started from a widget tap. Added `modules/widget-punch` (a `location` service running a headless JS task), a config plugin that hooks the provider expo-widgets generates, and `src/lib/widget-punch.ts` on top of the existing punch outbox. Moved task registration to `index.ts`, because expo-router loads no layout in a headless start. Tracing a widget stuck on "Checking in…" led to Metro resolving `attendance-widget.ts` (a no-op) before `attendance-widget.android.tsx`; renamed it to `.tsx`.
 - **Result:** on an Android 17 emulator with a debug build and a mock API, a tap on a force-stopped app checked in while the launcher stayed in front. Check-out, an offline punch (queued), a server refusal and a removed location permission (nothing recorded, no crash) also behaved as designed.
+
+## 2026-12-28: In-app updates and push notifications for an app outside the stores
+
+- **Situation:** the APK is passed on directly, so nobody was told about new versions, and notifications only showed while the app was open.
+- **Task:** download and install updates inside the app, and deliver notifications to the phone, without losing sign-ins or unsynced punches.
+- **Action:** the release workflow writes `version.json` from the built APK and the web app serves it. The app downloads with progress, checks the SHA-256 and hands a `content://` URI to Android's installer, with a blocking screen for unsupported versions. Push uses Expo tokens registered per session.
+- **Result:** on an emulator a debug build updated itself from 1.0.7 to 1.0.8 with the sign-in kept; cancelling and resuming worked and the finished download was reused. The test showed two extra steps on a first update: Android's permission screen and a Play Protect prompt. Push delivery is not tested yet, because the Firebase project doesn't exist.

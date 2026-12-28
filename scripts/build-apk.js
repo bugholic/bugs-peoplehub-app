@@ -81,7 +81,7 @@ function needsPrebuild() {
   if (!fs.existsSync(path.join(androidDir, 'gradlew'))) return 'android/ is missing';
   if (!fs.existsSync(stampFile)) return 'no prebuild stamp';
   const stamp = fs.statSync(stampFile).mtimeMs;
-  const inputs = ['app.json', 'app.config.js', 'package.json', 'assets', 'plugins'].map((p) => path.join(root, p));
+  const inputs = ['app.json', 'app.config.js', 'google-services.json', 'package.json', 'assets', 'plugins'].map((p) => path.join(root, p));
   const changed = inputs.find((p) => newestMtime(p) > stamp);
   return changed ? `${path.relative(root, changed)} changed` : null;
 }
