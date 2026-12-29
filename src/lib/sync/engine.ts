@@ -77,6 +77,7 @@ export function warmupKeys(now = new Date()): string[] {
     '/api/leave/types',
     '/api/leave/requests?scope=mine',
     '/api/holidays',
+    '/api/locations',
     '/api/attendance/regularizations?scope=mine',
     '/api/attendance/remote-requests?scope=mine',
     '/api/org-chart',

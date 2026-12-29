@@ -12,6 +12,7 @@ import { PoliciesCard, POLICIES_KEY } from '@/components/policies-card';
 import { PunchCard, punchMessage } from '@/components/punch-card';
 import { Card, Divider, ErrorState, Notice, Row, Screen, SectionTitle, StatTile } from '@/components/ui';
 import { SyncStatus } from '@/components/sync-status';
+import { useAppLocation } from '@/hooks/use-app-location';
 import { useLocalQuery } from '@/hooks/use-local-query';
 import { useMe } from '@/hooks/use-me';
 import { usePunchSync } from '@/hooks/use-punch-sync';
@@ -63,6 +64,7 @@ export default function HomeScreen() {
   const [notice, setNotice] = useState<string | null>(null);
   const toast = useToast();
   const sync = usePunchSync();
+  const detectedLocation = useAppLocation();
 
   // The server's view of today with punches still queued on this phone applied, so the timer and button are
   // right offline and after a restart.
@@ -194,6 +196,7 @@ export default function HomeScreen() {
       }
       refreshing={refreshing}
       onRefresh={() => {
+        detectedLocation.refresh();
         // refresh() ignores a query's `enabled`, so skip what this person's modules don't show.
         if (employeeId) {
           if (hasAttendance) attendance.refresh();

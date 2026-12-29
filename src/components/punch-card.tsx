@@ -3,6 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import { Button, Icon, Text } from 'react-native-paper';
 
 import { DeskScene } from '@/components/office-scene';
+import { useAppLocation } from '@/hooks/use-app-location';
 import { formatDuration, formatMinutes, formatTime } from '@/lib/dates';
 import type { OutboxPunch } from '@/lib/punch-outbox';
 import type { AttendanceDay, AttendanceLog, Shift } from '@/lib/types';
@@ -62,8 +63,21 @@ export function PunchCard({
   onDismissFailed?: (clientId: string) => void;
 }) {
   const colors = useAppColors();
+  const detected = useAppLocation();
   const openSince = day?.openSince ?? null;
   const onTheClock = Boolean(openSince);
+  const locationLine =
+    detected.status === 'locating'
+      ? 'Checking your location…'
+      : detected.status === 'denied'
+        ? 'Location permission is off, so office or remote cannot be detected.'
+        : detected.status === 'unavailable'
+          ? "Couldn't detect your location."
+          : detected.workMode === 'OFFICE'
+            ? `At ${detected.office?.name ?? 'the office'} · office`
+            : detected.workMode === 'REMOTE'
+              ? 'Outside office · remote'
+              : null;
   // Kept in state (not read during render), or the React Compiler would memoize the timer.
   const [now, setNow] = useState(() => Date.now());
 
@@ -112,6 +126,23 @@ export function PunchCard({
           </View>
         ) : null}
       </View>
+
+      {locationLine ? (
+        <View style={styles.locationRow}>
+          <Icon
+            source={detected.workMode === 'OFFICE' ? 'office-building-marker-outline' : 'map-marker-outline'}
+            size={15}
+            color={colors.ink3}
+          />
+          <Text
+            variant="labelSmall"
+            accessibilityLiveRegion="polite"
+            style={{ color: colors.ink3, flex: 1 }}
+          >
+            {locationLine}
+          </Text>
+        </View>
+      ) : null}
 
       <Text variant="labelMedium" style={{ color: colors.ink3, marginTop: spacing.lg }}>
         {onTheClock ? 'Working for' : 'Worked today'}
@@ -196,6 +227,7 @@ export function PunchCard({
 const styles = StyleSheet.create({
   card: { borderRadius: radius.lg, borderWidth: 1, padding: spacing.xl, overflow: 'hidden' },
   topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
+  locationRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: spacing.md },
   pill: {
     flexDirection: 'row',
     alignItems: 'center',

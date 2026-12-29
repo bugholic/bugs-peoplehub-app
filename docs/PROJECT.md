@@ -50,6 +50,8 @@ Screens and actions are gated by permission (`can()`) and plan module (`has()`),
 
 ## Changelog
 
+- 2026-12-29: Published 1.0.11 (`android-v1.0.11` on `bugholic/bugs-peoplehub`): EAS build `3622eba8`, all four CPU types, released by hand like 1.0.10. Installed apps from 1.0.7 are offered it; it is not forced.
+- 2026-12-29: On every app open and foreground resume the app fetches the phone's location, matches it against the cached office geofences and shows "At <office> · office" or "Outside office · remote" on the punch card. `GET /api/locations` is now pre-cached on sign-in. The server still decides office vs remote from the coordinates sent with each punch.
 - 2026-12-29: Published 1.0.10, the first public release (`android-v1.0.10` on `bugholic/bugs-peoplehub`): the EAS APK with a hand-made `version.json`, uploaded with `gh release create`. It covers all four CPU types (126 MB); the GitHub workflow builds arm64 only.
 - 2026-12-28: The attendance monthly log lists the newest day first (was oldest first, as on the web). First in version 1.0.10.
 - 2026-12-28: Version 1.0.9 is the first with Firebase (`google-services.json`, project `peoplehub-68686`); the FCM V1 key is uploaded to EAS. Earlier builds can't receive push. Checked on an Android 14 phone: it registered and received a test push.

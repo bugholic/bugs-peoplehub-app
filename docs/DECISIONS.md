@@ -93,6 +93,13 @@ Append-only. To reverse a decision, add a new entry that supersedes it. Decision
 - **Alternatives:** the full logo on the native splash (it would vanish and redraw); an empty native splash (looks stuck on slow starts); Lottie (a new dependency for one line and three circles).
 - **Tradeoffs:** every cold start takes about 2.2 s more before the app can be used, although it loads underneath. The size and colours are kept in step by hand. Skipped with reduced motion.
 
+## 2026-12-29: Detect office or remote when the app opens, but let the server decide punches
+
+- **Context:** the punch card only showed a work mode after a punch, and the app fetched location only when the punch button was tapped. The owner asked for a location fetch every time the app opens so office vs remote can be detected.
+- **Decision:** `AppLocationProvider` fetches a balanced foreground fix on cold start, every foreground resume and pull-to-refresh, matches it against cached `/api/locations` geofences using the server's haversine rule (`src/lib/geo.ts`), and shows the result on `PunchCard`. The server still decides and stores each punch's mode from the coordinates sent at punch time.
+- **Alternatives:** reusing the app-open fix for the punch (stale if the app stayed open while the person moved); deciding the mode on the client (the API must stay authoritative, and the widget and offline outbox also send coordinates); fetching with no UI (the work would be invisible).
+- **Tradeoffs:** the label can disagree with the subsequent punch if the person moves or the fix changes before tapping; it refreshes only on open, resume and pull-to-refresh, not continuously. The permission prompt appears on first open instead of on the first punch. An offline first open without cached office locations shows the unavailable state.
+
 ## 2026-12-28: The attendance log is a sideways-scrolling table, as on the web
 
 - **Context:** the log had the web's data and order but its own compact rows. The owner wants it to look the same as the web.

@@ -5,7 +5,7 @@
 `index.ts` is the entry point: it registers the background sync and widget punch tasks, then loads `expo-router/entry`. Background starts load no route module, so tasks can't be registered in a layout.
 
 `src/app/_layout.tsx`: `AuthProvider` → `PaperProvider` → `AppUpdateProvider` → root `Stack` with `Stack.Protected` guards: `sign-in` / `forgot-password` (signed out), `select-org` (no active organization), `(app)` (signed in).
-`src/app/(app)/_layout.tsx`: `SyncProvider` → `MeProvider` → `PunchSyncProvider` → `PushProvider` → `Stack`.
+`src/app/(app)/_layout.tsx`: `SyncProvider` → `MeProvider` → `AppLocationProvider` → `PunchSyncProvider` → `PushProvider` → `Stack`.
 
 ## Auth
 
@@ -52,6 +52,10 @@
 - `src/hooks/use-push.tsx` asks for permission once, registers for each session and organization, retries when the app returns, and refreshes the notification list when a push arrives. A tap marks the notification read and opens `appRoute(link)`.
 - Sign-out: the server's `PushDevice` row goes with the session; `clearPush()` in the root layout also invalidates the token, for a sign-out without a network.
 
+## Location detection
+
+`src/hooks/use-app-location.tsx` (`AppLocationProvider`, `useAppLocation`) fetches a foreground fix on every app open, every `AppState` `active` transition and Home pull-to-refresh (when the employee has the attendance module). It uses `expo-location` with `Accuracy.Balanced`, `mayShowUserSettingsDialog: false` and a 15 s timeout; it prompts for foreground permission only while the status is `undetermined`, so a refused permission is not asked again automatically. It matches the fix against the geofences in the cached `GET /api/locations` response with `matchOffice` from `src/lib/geo.ts`, copied from the server's geo rules; `warmupKeys()` pre-caches `/api/locations` on sign-in. The result is shown on `PunchCard` (`At <office> · office` or `Outside office · remote`, or the locating/denied/unavailable state) and is advisory only: the server's `checkIn`/`checkOut` still decide the recorded mode from the coordinates sent with the punch.
+
 ## Fake location checks
 
 `punch()` in `src/hooks/use-punch-sync.tsx` refuses, before anything is queued, when Android's Developer options are on (`modules/device-integrity`, a local Expo module reading `Settings.Global.DEVELOPMENT_SETTINGS_ENABLED`) or when the fix is `mocked` (`expo-location`). `src/lib/location-integrity.ts` holds the policy and the message. The Developer options check is off in `__DEV__` builds. The API does not check either.
@@ -83,4 +87,4 @@
 
 ## Code copied from the web
 
-Keep in step by hand: `src/components/calendar-card.tsx` (web `dashboard/calendar-card.tsx`), `src/lib/week-off.ts`, `year-cycle.ts`, `profile-fields.ts`, `leave.ts` (split rules), `src/components/employee/phone.ts`.
+Keep in step by hand: `src/components/calendar-card.tsx` (web `dashboard/calendar-card.tsx`), `src/lib/week-off.ts`, `year-cycle.ts`, `profile-fields.ts`, `leave.ts` (split rules), `geo.ts` (server `src/lib/geo.ts`), `src/components/employee/phone.ts`.

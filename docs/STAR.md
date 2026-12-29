@@ -2,6 +2,13 @@
 
 Append-only.
 
+## 2026-12-29: Detect office or remote when the app opens
+
+- **Situation:** the punch card gave no indication of whether the phone was inside an office geofence until after a punch, because location was fetched only on the punch tap.
+- **Task:** fetch location on every app open and foreground resume, match it to the office geofences, and show whether the person is at an office or remote without changing the server's authority over recorded punches.
+- **Action:** added `src/lib/geo.ts` (port of the server's haversine `matchOffice`), `src/hooks/use-app-location.tsx` (`AppLocationProvider`/`useAppLocation`, `AppState` foreground trigger, `Accuracy.Balanced` fix with a 15 s timeout, first-run permission prompt), pre-cached `/api/locations` in `warmupKeys()`, mounted the provider in `src/app/(app)/_layout.tsx`, and showed the detection on `PunchCard` with a pull-to-refresh hook on Home.
+- **Result:** `npx tsc --noEmit` and `npx expo lint` clean. Not run on a device.
+
 ## 2026-12-24: Check in from the home screen widget without opening the app
 
 - **Situation:** the Android widget's button opened the app for every punch. The recorded reason was that a background punch needs the background location permission. Testing also showed the app had never updated the widget.

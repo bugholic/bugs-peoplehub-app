@@ -1,5 +1,6 @@
 import { Stack } from 'expo-router';
 
+import { AppLocationProvider } from '@/hooks/use-app-location';
 import { MeProvider } from '@/hooks/use-me';
 import { PunchSyncProvider } from '@/hooks/use-punch-sync';
 import { PushProvider } from '@/hooks/use-push';
@@ -10,6 +11,7 @@ export default function AppLayout() {
   return (
     <SyncProvider>
     <MeProvider>
+      <AppLocationProvider>
       <PunchSyncProvider>
       <PushProvider>
       <Stack screenOptions={{ headerShown: false }}>
@@ -32,6 +34,7 @@ export default function AppLayout() {
       </Stack>
       </PushProvider>
       </PunchSyncProvider>
+      </AppLocationProvider>
     </MeProvider>
     </SyncProvider>
   );
