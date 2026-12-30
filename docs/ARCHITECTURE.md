@@ -45,6 +45,7 @@
 - `src/lib/app-update.ts`: `File.createDownloadTask` into `cache/updates`, SHA-256 and size check, then `ACTION_VIEW` on the file's `content://` URI with read permission. Android asks once to allow installs from PeopleHub and refuses an APK signed with another key.
 - `src/components/app-update.tsx`: `UpdateCard` (Home, More) and `UpdateRequired`, a full-screen modal when the installed version is below `minVersionCode`.
 - The release data is `version.json`, written by the release workflow from the built APK.
+- Release flow: `release` tag → `.github/workflows/release-eas.yml` → `scripts/next-version.js` (version from the last `android-v*` release) → EAS build (`production`) → certificate and version check → GitHub Release on `bugholic/bugs-peoplehub` → version commit to `app.json`. `release-android.yml` (`vX.Y.Z` tags) is the Gradle fallback without EAS.
 
 ## Push notifications
 

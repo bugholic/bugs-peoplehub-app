@@ -51,6 +51,7 @@ Screens and actions are gated by permission (`can()`) and plan module (`has()`),
 
 ## Changelog
 
+- 2026-12-30: Pushing the `release` tag raises the version, builds on EAS and publishes the GitHub release (`.github/workflows/release-eas.yml`, `scripts/next-version.js`). Needs the `EXPO_TOKEN` and `RELEASES_TOKEN` secrets; no release has been made with it yet.
 - 2026-12-30: The Events tab is a single social-style feed like the web, instead of sections by type with a month switcher. Posts are edited in place and tags are managed in a dialog.
 - 2026-12-30: Added the Events tab (birthdays, work anniversaries, tagged announcements and tag manager for `events.post`); hid the People tab and moved its entry to More; Home now shows Team directly below the punch card with the direct manager merged in; the punch card shows the live geofence mode with a green Office chip and dropped the late/duplicate location lines; `/api/events` joins sync warmup. Needs a new app build.
 - 2026-12-30: Renamed the app, Android project, widget text and release assets from PeoplesHub to PeopleHub. New releases publish `peoplehub.apk`; updates downloaded before this change are kept as `peoplehub-<versionCode>.apk`.

@@ -1,9 +1,8 @@
 # Releasing the Android app
 
-Releases are built by GitHub Actions (`.github/workflows/release-android.yml`) when a `vX.Y.Z` tag is
-pushed to this repo. The signed APK is published as a Release on the **public** web repo
-`bugholic/bugs-peoplehub` (tag `android-vX.Y.Z`), because release assets on this private repo need a
-GitHub login to download.
+Pushing the `release` tag builds the app on EAS and publishes it (`.github/workflows/release-eas.yml`). The signed APK
+goes out as a Release on the web repo `bugholic/bugs-peoplehub` (tag `android-vX.Y.Z`), because that is where
+the web app and installed apps look for updates.
 
 Stable download link (the web app's `NEXT_PUBLIC_ANDROID_APK_URL`):
 
@@ -11,13 +10,36 @@ Stable download link (the web app's `NEXT_PUBLIC_ANDROID_APK_URL`):
 
 ## Cutting a release
 
+Commit and push your branch, then:
+
+    git tag -f release
+    git push -f origin release
+
+`-f` is needed because the same tag is moved for every release. The workflow:
+
+1. Raises the version: last published + 0.0.1 (1.0.99 becomes 1.1.0). For a minor or major release, set a higher
+   `version` in `app.json` yourself first; it is then used as it is.
+2. Builds the `production` profile on EAS and waits for it.
+3. Checks the APK's signing certificate and version, and writes `version.json`.
+4. Publishes the release. Installed apps are offered it within about 5 minutes.
+5. Commits the new `version` in `app.json` to the branch the tag is on (`main` if it contains the tagged commit). Run
+   `git pull` afterwards.
+
+If a run fails before step 4, nothing was published or committed: fix it and push the tag again, and the same version is used.
+It needs the secrets `EXPO_TOKEN` and `RELEASES_TOKEN` (see "One-time setup").
+
+## Building on GitHub instead of EAS
+
+`release-android.yml` builds with Gradle on the GitHub runner (arm64 only) when a `vX.Y.Z` tag is pushed. Use it if EAS
+is unavailable or its quota is used up. It needs the signing secrets below, and doesn't update `app.json`.
+
     git tag v1.0.1
     git push origin v1.0.1
 
 The version comes from the tag: `versionName` = `1.0.1`, `versionCode` = `10001`
 (`major*10000 + minor*100 + patch`, computed in `app.config.js`). Minor and patch go up to 99.
 A version must be higher than the last one, or phones refuse the update.
-To build with EAS instead, raise `version` in `app.json` first, then run `npx eas-cli@latest build -p android --profile production`. This does not publish the release or `version.json`, so installed apps are not offered it.
+Running `npx eas-cli@latest build -p android --profile production` by hand does not publish the release or `version.json`, so installed apps are not offered it.
 
 To rebuild without a tag: Actions → "Release Android APK" → Run workflow, enter the version.
 
@@ -31,7 +53,8 @@ Deploy the web app first when a release depends on new API routes. The first Bet
 
 | Where | How |
 |---|---|
-| CI | repo secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`; `REQUIRE_RELEASE_SIGNING=1` fails the build without them, and the workflow rejects a debug-signed APK |
+| EAS (`release-eas.yml`) | the same key, stored in the EAS production credentials; the workflow rejects an APK with any other certificate |
+| CI (`release-android.yml`) | repo secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`; `REQUIRE_RELEASE_SIGNING=1` fails the build without them, and the workflow rejects a debug-signed APK |
 | Local (`npm run build:apk`) | `~/.peoplehub-signing/signing.properties` is loaded automatically; without it the APK is debug-signed (warning printed) |
 
 The upload key lives in `C:\Users\ayush\.peoplehub-signing\` (outside the repo). **Back it up.** If it is
@@ -41,7 +64,7 @@ Certificate SHA-256: `DA:5A:4C:87:68:16:42:A8:39:99:78:E6:A5:2C:1C:AC:39:15:86:D
 
 ## In-app updates
 
-The workflow also publishes `version.json` (version, tag URL of the APK, SHA-256, size). The web app serves it at `GET /api/mobile/version`, cached for 5 minutes, and installed apps (1.0.7 and later) offer the update. Nothing else to do per release.
+Both workflows also publish `version.json` (version, tag URL of the APK, SHA-256, size). The web app serves it at `GET /api/mobile/version`, cached for 5 minutes, and installed apps (1.0.7 and later) offer the update. Nothing else to do per release.
 
 What people see the first time: Android asks them to allow installs from PeopleHub, then they tap Update again (the download is kept). Google Play Protect may offer to scan an app it doesn't know; "More details" → "Install without scanning" also continues.
 
@@ -61,7 +84,7 @@ If "enhanced push security" is turned on for the Expo project, set `EXPO_ACCESS_
 ## One-time setup
 
 1. `gh auth login`
-2. Signing secrets (from this repo's folder, Git Bash):
+2. Signing secrets, only for `release-android.yml` (from this repo's folder, Git Bash):
 
        d=~/.peoplehub-signing
        . <(grep -v '^#' $d/signing.properties | sed 's/^/export /')
@@ -70,7 +93,7 @@ If "enhanced push security" is turned on for the Expo project, set `EXPO_ACCESS_
        gh secret set ANDROID_KEY_ALIAS --body "$ANDROID_KEY_ALIAS"
        gh secret set ANDROID_KEY_PASSWORD --body "$ANDROID_KEY_PASSWORD"
 
-3. App config baked into the bundle:
+3. App config baked into the bundle, only for `release-android.yml` (EAS reads the committed `.env`):
 
        gh secret set EXPO_PUBLIC_API_URL --body "https://bugs-peoplehub.vercel.app"
 
@@ -79,7 +102,12 @@ If "enhanced push security" is turned on for the Expo project, set `EXPO_ACCESS_
 
        gh secret set RELEASES_TOKEN
 
-5. Web app: set `NEXT_PUBLIC_ANDROID_APK_URL` to the stable link above in Vercel and redeploy.
+5. `EXPO_TOKEN`, for `release-eas.yml`: create an access token at
+   https://expo.dev/settings/access-tokens with an account that can build `peoplehub`.
+
+       gh secret set EXPO_TOKEN
+
+6. Web app: set `NEXT_PUBLIC_ANDROID_APK_URL` to the stable link above in Vercel and redeploy.
 
 ## Moving off the debug-signed 1.0.0
 

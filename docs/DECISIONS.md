@@ -2,6 +2,13 @@
 
 Append-only. To reverse a decision, add a new entry that supersedes it. Decisions that also bind the server are in `../peoplehub/docs/DEVLOG.md` §2.
 
+## 2026-12-30: The `release` tag ships an EAS build with an automatic version
+
+- **Context:** 1.0.10 and 1.0.11 were built on EAS and released by hand, with a hand-made `version.json`. The owner wants one tag to do it all.
+- **Decision:** `release-eas.yml` counts the version from the last published release, waits for the EAS build, publishes to `bugholic/bugs-peoplehub`, and commits `app.json` last. Supersedes raising `version` by hand before each EAS build.
+- **Alternatives:** EAS `autoIncrement` (it can't raise `version`, and our `versionCode` is derived from it); committing the version before the build (leaves a commit behind when a build fails); publishing on this repo with the built-in token (installed apps look at the web repo).
+- **Tradeoffs:** the job waits for EAS, queue included, and stops after 3 hours. The `release` tag moves, so it needs a force push; the lasting tag is `android-vX.Y.Z` on the web repo. Publishing needs a personal access token that expires. EAS builds all four CPU types, so the APK is larger than the arm64 one.
+
 ## 2026-12-30: The Events tab is one feed, like the web
 
 - **Context:** the owner wants Events to read like social media posts, without groups (web D-71).

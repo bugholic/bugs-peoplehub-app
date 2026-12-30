@@ -2,6 +2,13 @@
 
 Append-only.
 
+## 2026-12-30: One tag builds on EAS and publishes the release
+
+- **Situation:** Android releases were built on EAS and published by hand. The existing GitHub workflow built with Gradle, had no secrets configured and had never run.
+- **Task:** make a `release` tag raise the version, build on EAS and publish on GitHub, without breaking in-app updates.
+- **Action:** added `release-eas.yml` and `scripts/next-version.js`. The version is counted from the last published release rather than from `app.json`, so a failed run can be repeated. The APK's certificate and version are checked before publishing, and `version.json` is made from the APK itself. The version commit comes last.
+- **Result:** `actionlint` passes, the version script gave the expected result for patch, rollover and hand-raised versions, and the certificate check value matches the published 1.0.11 APK. The commit step was rehearsed on a throwaway clone. The whole workflow has not run yet, because its secrets are not set.
+
 ## 2026-12-30: Events tab rebuilt as a feed
 
 - **Situation:** the Events tab showed birthdays, anniversaries, announcements and tags as separate sections with a month switcher, while the web had become one feed.

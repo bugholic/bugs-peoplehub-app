@@ -1,0 +1,142 @@
+# Push the `release` tag to ship the Android app:
+#
+#   git tag -f release && git push -f origin release
+#
+# It raises the version, builds the `production` profile on EAS, publishes the APK as a GitHub Release on the web repo
+# (where installed apps look for updates), then commits the new version in app.json back to the branch.
+# Details: RELEASING.md.
+#
+# Repository secrets (Settings -> Secrets and variables -> Actions):
+#   EXPO_TOKEN       Expo access token with access to the `peoplehub` project
+#   RELEASES_TOKEN   fine-grained PAT: bugholic/bugs-peoplehub, Contents: read & write
+
+name: Release Android (EAS)
+
+on:
+  push:
+    tags: ['release']
+
+permissions:
+  contents: write # commits the version bump
+
+# Shared with release-android.yml, so two releases never publish at the same time.
+concurrency:
+  group: release-android
+  cancel-in-progress: false
+
+env:
+  RELEASE_REPO: bugholic/bugs-peoplehub
+  # The upload key's certificate (RELEASING.md, "Signing"). Phones refuse an update signed with any other key.
+  SIGNING_CERT_SHA256: da5a4c87681642a8399978e6a52c1cac391586d7ef3ddb77d66ed782c5d93274
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180 # includes waiting in the EAS queue
+    steps:
+      - name: Check secrets
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+        run: |
+          [ -n "$EXPO_TOKEN" ] || { echo "::error::EXPO_TOKEN secret is missing"; exit 1; }
+          [ -n "$GH_TOKEN" ] || { echo "::error::RELEASES_TOKEN secret is missing"; exit 1; }
+          gh api "repos/$RELEASE_REPO" --silent
+
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0 # needed to find the branch the tag is on
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+
+      - uses: expo/expo-github-action@v9
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+
+      - run: npm ci
+
+      - name: Raise version
+        id: version
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+        run: |
+          published=$(gh release list --repo "$RELEASE_REPO" --exclude-drafts --limit 100 --json tagName \
+            --jq '.[].tagName | select(test("^android-v[0-9]+\\.[0-9]+\\.[0-9]+$")) | ltrimstr("android-v")' | sort -V | tail -1)
+          version=$(node scripts/next-version.js "${published:-0.0.0}")
+          echo "Last published: ${published:-none}, building: $version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=android-v$version" >> "$GITHUB_OUTPUT"
+
+      # EAS uploads the working tree, so the build gets the raised version before it is committed.
+      - name: Build on EAS
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          eas build --platform android --profile production --non-interactive --freeze-credentials --wait --json \
+            --message "Release $VERSION" > "$RUNNER_TEMP/build.json"
+          jq '.[0] | {id, status, appVersion, appBuildVersion}' "$RUNNER_TEMP/build.json"
+          url=$(jq -er '.[0] | select(.status == "FINISHED") | .artifacts.applicationArchiveUrl' "$RUNNER_TEMP/build.json")
+          mkdir -p "$RUNNER_TEMP/release"
+          curl -fL --retry 3 -o "$RUNNER_TEMP/release/peoplehub.apk" "$url"
+
+      # version.json is read by the web app's GET /api/mobile/version, which the in-app updater asks. The APK URL names
+      # the tag, so a later release can't swap the file under a phone that already has this checksum.
+      - name: Verify APK and write version.json
+        working-directory: ${{ runner.temp }}/release
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 | sort -V | tail -1)
+          "$tools/apksigner" verify --print-certs peoplehub.apk | tee "$RUNNER_TEMP/certs.txt"
+          grep -q "$SIGNING_CERT_SHA256" "$RUNNER_TEMP/certs.txt" || { echo "::error::APK is not signed with the PeopleHub upload key"; exit 1; }
+
+          "$tools/aapt2" dump badging peoplehub.apk > "$RUNNER_TEMP/badging.txt"
+          code=$(sed -nE "s/^package:.* versionCode='([0-9]+)'.*/\1/p" "$RUNNER_TEMP/badging.txt")
+          name=$(sed -nE "s/^package:.* versionName='([^']+)'.*/\1/p" "$RUNNER_TEMP/badging.txt")
+          [ "$name" = "$VERSION" ] || { echo "::error::APK is version $name, expected $VERSION"; exit 1; }
+
+          jq -n --arg name "$name" --argjson code "$code" \
+            --arg url "https://github.com/$RELEASE_REPO/releases/download/$TAG/peoplehub.apk" \
+            --arg sha "$(sha256sum peoplehub.apk | cut -d' ' -f1)" --argjson size "$(stat -c %s peoplehub.apk)" \
+            '{versionName: $name, versionCode: $code, apkUrl: $url, sha256: $sha, size: $size}' | tee version.json
+          sha256sum peoplehub.apk > SHA256SUMS.txt
+
+      - name: Publish release on ${{ env.RELEASE_REPO }}
+        working-directory: ${{ runner.temp }}/release
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          VERSION: ${{ steps.version.outputs.version }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          gh release create "$TAG" peoplehub.apk SHA256SUMS.txt version.json \
+            --repo "$RELEASE_REPO" \
+            --title "PeopleHub Android $VERSION" \
+            --notes "Android APK for PeopleHub $VERSION. Install \`peoplehub.apk\` on the phone; allow installs from this source when Android asks." \
+            --latest
+
+      # Runs last, on the branch's current tip, so a failed build leaves no commit behind. The release is already out
+      # here, and the next version is counted from it, so a refused push is only a warning.
+      - name: Commit the version
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          sha=$(git rev-parse HEAD)
+          git checkout -- .
+          git fetch origin
+          branches=$(git for-each-ref --contains "$sha" --format='%(refname:lstrip=3)' refs/remotes/origin | grep -vx HEAD || true)
+          if grep -qx "$DEFAULT_BRANCH" <<< "$branches"; then branch=$DEFAULT_BRANCH; else branch=$(head -1 <<< "$branches"); fi
+          [ -n "$branch" ] || { echo "::warning::No branch contains the release tag; app.json was not updated"; exit 0; }
+
+          git switch --detach "origin/$branch"
+          node scripts/next-version.js --at-least "$VERSION"
+          if git diff --quiet -- app.json; then echo "app.json on $branch is already up to date"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Release $VERSION" -- app.json
+          git push origin "HEAD:refs/heads/$branch" || echo "::warning::Could not push the version to $branch; set it to $VERSION in app.json by hand"
