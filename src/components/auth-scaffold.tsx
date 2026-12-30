@@ -25,7 +25,7 @@ export function AuthScaffold({ title, subtitle, children }: { title: string; sub
             showsVerticalScrollIndicator={false}
           >
             <View style={styles.main}>
-              <View style={styles.logo} accessible accessibilityLabel="PeoplesHub">
+              <View style={styles.logo} accessible accessibilityLabel="PeopleHub">
                 <Image source={dark ? markDark : markLight} style={styles.mark} contentFit="contain" />
                 <Text variant="headlineSmall" style={{ color: colors.ink, fontFamily: 'GoogleSans_700Bold' }}>
                   Peoples<Text style={{ color: dark ? '#3da9f5' : '#0080cc', fontFamily: 'GoogleSans_700Bold' }}>Hub</Text>

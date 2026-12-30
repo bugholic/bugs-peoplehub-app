@@ -94,8 +94,46 @@ export type DepartmentStatus = {
   members: PresenceMember[];
 };
 
-/** GET /api/attendance/reports */
-export type ReportsStatus = { members: PresenceMember[] };
+/** GET /api/attendance/reports. `manager` is the signed-in person's reporting manager; optional for older servers. */
+export type ReportsStatus = { members: PresenceMember[]; manager?: PresenceMember | null };
+
+export type EventPerson = {
+  id: string;
+  name: string;
+  photoUrl: string | null;
+  designation: string | null;
+};
+
+export type BirthdayEvent = EventPerson & { kind: 'birthday'; date: string };
+export type AnniversaryEvent = EventPerson & { kind: 'anniversary'; date: string; years: number };
+
+export type EventAnnouncement = {
+  id: string;
+  title: string;
+  body: string | null;
+  tagId: string;
+  tag: { id: string; name: string; systemKey: string | null };
+  author: EventPerson;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type EventTagItem = {
+  id: string;
+  name: string;
+  systemKey: string | null;
+  announcementCount: number;
+};
+
+/** GET /api/events?month=YYYY-MM */
+export type EventsMonth = {
+  month: string;
+  birthdays: BirthdayEvent[];
+  anniversaries: AnniversaryEvent[];
+  announcements: EventAnnouncement[];
+  tags: EventTagItem[];
+  canPost: boolean;
+};
 
 /**
  * GET /api/org-chart. `team` = L1 view: you, your reporting manager and your direct

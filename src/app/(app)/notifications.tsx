@@ -110,7 +110,7 @@ export default function NotificationsScreen() {
               accessibilityLabel={[item.read ? null : 'Unread', item.title, item.body].filter(Boolean).join('. ')}
             >
               <View style={styles.row}>
-                <Avatar name={item.actor?.name ?? 'PeoplesHub'} photoUrl={item.actor?.photoUrl} size={36} />
+                <Avatar name={item.actor?.name ?? 'PeopleHub'} photoUrl={item.actor?.photoUrl} size={36} />
                 <View style={styles.text}>
                   <Text variant={item.read ? 'bodyMedium' : 'titleSmall'} style={{ color: item.read ? colors.ink3 : colors.ink }}>
                     {item.title}

@@ -1,6 +1,20 @@
-# PeoplesHub mobile: STAR log
+# PeopleHub mobile: STAR log
 
 Append-only.
+
+## 2026-12-30: Events tab rebuilt as a feed
+
+- **Situation:** the Events tab showed birthdays, anniversaries, announcements and tags as separate sections with a month switcher, while the web had become one feed.
+- **Task:** give the phone the same feed while keeping it readable from the offline cache.
+- **Action:** ported `buildEventFeed()`, added `useEventMonths` to read a growing list of months from SQLite, and split the screen into post, form and tag dialog components. Narrowed invalidation to the current month so an edit doesn't refetch every cached month.
+- **Result:** Typecheck, `expo lint` and `expo export -p android` pass. The screen was rendered in headless Chrome through `react-native-web` with stubbed data: feed, dark mode, posting, editing, tag dialog, earlier posts and missing months offline. Not run on a device or against the real API, and no build was released.
+
+## 2026-12-30: Events tab, Team under the punch card and live Office chip
+
+- **Situation:** the mobile app had no company Events surface, Team sat below other cards on Home, People was one of five tabs, and the punch card showed a work mode only after a persisted punch.
+- **Task:** mirror the web Events feature (birthdays, work anniversaries, tagged announcements with editable tags), put Team directly below the punch card with the direct manager included, keep `/people` reachable, and show the live geofence mode immediately.
+- **Action:** added `EventsMonth`/event types to `lib/types.ts`, built `(tabs)/events.tsx` on `useLocalQuery`/`useOnlineApi` (invalidating `/api/events`), added the Events tab metadata and hid People with `href: null` while adding a More row and `/employees` → `/people` link mapping; merged `ReportsStatus.manager` into the Home Team list; updated `PunchCard` to prefer `AppLocationProvider` detection over `today.workMode` and render a green Office chip; added `/api/events?month=` to sync warmup and regenerated typed routes.
+- **Result:** `npx tsc --noEmit` and `npx expo lint` clean in `mobile/`, `npx tsc --noEmit` and `npm run lint` clean (0 errors) in `peoplehub/`, 219 web tests passed / 148 skipped (41 files passed, 9 skipped). Not run on a device or emulator; no new native build was produced.
 
 ## 2026-12-29: Detect office or remote when the app opens
 

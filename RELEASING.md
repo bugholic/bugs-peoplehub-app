@@ -7,7 +7,7 @@ GitHub login to download.
 
 Stable download link (the web app's `NEXT_PUBLIC_ANDROID_APK_URL`):
 
-    https://github.com/bugholic/bugs-peoplehub/releases/latest/download/peopleshub.apk
+    https://github.com/bugholic/bugs-peoplehub/releases/latest/download/peoplehub.apk
 
 ## Cutting a release
 
@@ -43,7 +43,7 @@ Certificate SHA-256: `DA:5A:4C:87:68:16:42:A8:39:99:78:E6:A5:2C:1C:AC:39:15:86:D
 
 The workflow also publishes `version.json` (version, tag URL of the APK, SHA-256, size). The web app serves it at `GET /api/mobile/version`, cached for 5 minutes, and installed apps (1.0.7 and later) offer the update. Nothing else to do per release.
 
-What people see the first time: Android asks them to allow installs from PeoplesHub, then they tap Update again (the download is kept). Google Play Protect may offer to scan an app it doesn't know; "More details" → "Install without scanning" also continues.
+What people see the first time: Android asks them to allow installs from PeopleHub, then they tap Update again (the download is kept). Google Play Protect may offer to scan an app it doesn't know; "More details" → "Install without scanning" also continues.
 
 To force old versions to update, set `MOBILE_MIN_VERSION` (e.g. `1.0.7`) on the web app in Vercel and redeploy. It never blocks more than the published version can fix.
 

@@ -27,7 +27,7 @@ export const oauthCallbackUrl = () => Linking.createURL('sso-callback', { scheme
 export function authErrorMessage(error: unknown): string {
   const e = error as { message?: string; statusText?: string; status?: number; name?: string } | null | undefined;
   if (e?.name === 'AbortError' || e?.name === 'TimeoutError' || e?.message?.startsWith('fetch failed') || e?.status === 0) {
-    return "Couldn't reach PeoplesHub. Check your connection.";
+    return "Couldn't reach PeopleHub. Check your connection.";
   }
   return e?.message || e?.statusText || 'Something went wrong';
 }

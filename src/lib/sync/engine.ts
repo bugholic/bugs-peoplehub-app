@@ -72,6 +72,7 @@ export function warmupKeys(now = new Date()): string[] {
   return [
     '/api/me',
     `/api/attendance?month=${month}`,
+    `/api/events?month=${month}`,
     // No year: the server answers for the organization's current year cycle (Jan-Dec, Apr-Mar, ...).
     '/api/leave/balances',
     '/api/leave/types',

@@ -4,7 +4,7 @@
 #   git tag v1.0.1 && git push origin v1.0.1
 #
 # Stable download link (point the web app's NEXT_PUBLIC_ANDROID_APK_URL here):
-#   https://github.com/bugholic/bugs-peoplehub/releases/latest/download/peopleshub.apk
+#   https://github.com/bugholic/bugs-peoplehub/releases/latest/download/peoplehub.apk
 #
 # Repository secrets (Settings -> Secrets and variables -> Actions):
 #   ANDROID_KEYSTORE_BASE64            base64 of the upload keystore (.jks)
@@ -103,9 +103,9 @@ jobs:
           apksigner=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
           "$apksigner" verify --print-certs "$apk" | tee certs.txt
           if grep -q "CN=Android Debug" certs.txt; then echo "APK is debug-signed"; exit 1; fi
-          cp "$apk" peopleshub.apk
-          cp "$apk" "peopleshub-${{ steps.version.outputs.version }}.apk"
-          sha256sum peopleshub*.apk > SHA256SUMS.txt
+          cp "$apk" peoplehub.apk
+          cp "$apk" "peoplehub-${{ steps.version.outputs.version }}.apk"
+          sha256sum peoplehub*.apk > SHA256SUMS.txt
 
       # Read by the web app's GET /api/mobile/version, which the in-app updater asks. The APK URL names the tag, so a
       # release published mid-download can't swap the file under a phone that already has this checksum.
@@ -114,19 +114,19 @@ jobs:
           TAG: ${{ steps.version.outputs.tag }}
         run: |
           aapt2=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
-          badging=$("$aapt2" dump badging peopleshub.apk | head -1)
+          badging=$("$aapt2" dump badging peoplehub.apk | head -1)
           code=$(sed -E "s/.*versionCode='([0-9]+)'.*/\1/" <<< "$badging")
           name=$(sed -E "s/.*versionName='([^']+)'.*/\1/" <<< "$badging")
           jq -n --arg name "$name" --argjson code "$code" \
-            --arg url "https://github.com/$RELEASE_REPO/releases/download/$TAG/peopleshub.apk" \
-            --arg sha "$(sha256sum peopleshub.apk | cut -d' ' -f1)" --argjson size "$(stat -c %s peopleshub.apk)" \
+            --arg url "https://github.com/$RELEASE_REPO/releases/download/$TAG/peoplehub.apk" \
+            --arg sha "$(sha256sum peoplehub.apk | cut -d' ' -f1)" --argjson size "$(stat -c %s peoplehub.apk)" \
             '{versionName: $name, versionCode: $code, apkUrl: $url, sha256: $sha, size: $size}' | tee version.json
 
       - uses: actions/upload-artifact@v4
         with:
-          name: peopleshub-${{ steps.version.outputs.version }}
+          name: peoplehub-${{ steps.version.outputs.version }}
           path: |
-            peopleshub*.apk
+            peoplehub*.apk
             SHA256SUMS.txt
             version.json
 
@@ -137,8 +137,8 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           [ -n "$GH_TOKEN" ] || { echo "RELEASES_TOKEN secret is missing"; exit 1; }
-          gh release create "$TAG" peopleshub.apk "peopleshub-$VERSION.apk" SHA256SUMS.txt version.json \
+          gh release create "$TAG" peoplehub.apk "peoplehub-$VERSION.apk" SHA256SUMS.txt version.json \
             --repo "$RELEASE_REPO" \
             --title "PeopleHub Android $VERSION" \
-            --notes "Android APK (arm64-v8a) for PeopleHub $VERSION. Install \`peopleshub.apk\` on the phone; allow installs from this source when Android asks." \
+            --notes "Android APK (arm64-v8a) for PeopleHub $VERSION. Install \`peoplehub.apk\` on the phone; allow installs from this source when Android asks." \
             --latest

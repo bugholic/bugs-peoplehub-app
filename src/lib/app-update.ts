@@ -49,7 +49,7 @@ export type UpdateDownload = { file: Promise<File>; cancel: () => void };
 
 /** Downloads the APK into the cache and checks it against the release's checksum. An intact earlier download is reused. */
 export function downloadUpdate(release: AndroidRelease, onPercent: (percent: number) => void): UpdateDownload {
-  const target = new File(updatesDir(), `peopleshub-${release.versionCode}.apk`);
+  const target = new File(updatesDir(), `peoplehub-${release.versionCode}.apk`);
   let cancelled = false;
   let stop: (() => void) | null = null;
 
@@ -85,7 +85,7 @@ export function downloadUpdate(release: AndroidRelease, onPercent: (percent: num
 
 /**
  * Opens Android's installer on the APK; resolves when the person comes back without installing (installing restarts the
- * app). The first time, Android itself sends them to "Install unknown apps" to allow PeoplesHub. It also refuses an APK
+ * app). The first time, Android itself sends them to "Install unknown apps" to allow PeopleHub. It also refuses an APK
  * that isn't signed with this app's key.
  */
 export async function installUpdate(file: File): Promise<void> {

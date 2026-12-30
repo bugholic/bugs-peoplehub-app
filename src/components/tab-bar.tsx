@@ -8,7 +8,7 @@ const ROUTES: Record<string, { title: string; icon: string; iconFocused: string 
   index: { title: 'Home', icon: 'home-variant-outline', iconFocused: 'home-variant' },
   attendance: { title: 'Attendance', icon: 'calendar-check-outline', iconFocused: 'calendar-check' },
   leave: { title: 'Leave', icon: 'beach', iconFocused: 'beach' },
-  people: { title: 'People', icon: 'account-group-outline', iconFocused: 'account-group' },
+  events: { title: 'Events', icon: 'calendar-star', iconFocused: 'calendar-star' },
   more: { title: 'More', icon: 'dots-horizontal-circle-outline', iconFocused: 'dots-horizontal-circle' },
 };
 

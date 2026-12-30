@@ -73,7 +73,7 @@ export function UpdateRequired() {
       <View style={[styles.required, { backgroundColor: colors.canvas }]}>
         <Icon source="cellphone-arrow-down" size={48} color={colors.brandInk} />
         <Text variant="headlineSmall" style={[styles.centered, { color: colors.ink }]}>
-          Update PeoplesHub to continue
+          Update PeopleHub to continue
         </Text>
         <Text variant="bodyMedium" style={[styles.centered, { color: colors.ink2 }]}>
           This version is no longer supported. Version {release.versionName} is a {megabytes(release.size)} download. Your

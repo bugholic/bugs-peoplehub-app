@@ -1,4 +1,4 @@
-# PeoplesHub mobile: architecture
+# PeopleHub mobile: architecture
 
 ## Provider tree
 
@@ -42,7 +42,7 @@
 ## In-app updates (Android)
 
 - `src/hooks/use-app-update.tsx` asks `GET /api/mobile/version` (public) and compares `versionCode` with `Application.nativeBuildVersion`. Off in `__DEV__`.
-- `src/lib/app-update.ts`: `File.createDownloadTask` into `cache/updates`, SHA-256 and size check, then `ACTION_VIEW` on the file's `content://` URI with read permission. Android asks once to allow installs from PeoplesHub and refuses an APK signed with another key.
+- `src/lib/app-update.ts`: `File.createDownloadTask` into `cache/updates`, SHA-256 and size check, then `ACTION_VIEW` on the file's `content://` URI with read permission. Android asks once to allow installs from PeopleHub and refuses an APK signed with another key.
 - `src/components/app-update.tsx`: `UpdateCard` (Home, More) and `UpdateRequired`, a full-screen modal when the installed version is below `minVersionCode`.
 - The release data is `version.json`, written by the release workflow from the built APK.
 
@@ -75,11 +75,12 @@
 
 | Route | Screen |
 |---|---|
-| `(tabs)/index`, `attendance`, `leave`, `people`, `more` | Bottom tabs |
+| `(tabs)/index`, `attendance`, `leave`, `events`, `more` | Bottom tabs (People is hidden here with `href: null`; `/people` opens from More) |
 | `notifications` | Notification list; `src/lib/links.ts` maps web links to app routes |
 | `attendance/regularize`, `shifts`, `office-locations` | Correction form, shift and office admin |
 | `punch` | Fallback of the widget button: checks in / out in the app, then goes Home |
 | `leave/apply`, `leave/types`, `holidays` | Leave form, leave type and holiday admin |
+| `(tabs)/events` | One feed of birthdays, work anniversaries and announcements, newest first (`src/lib/event-feed.ts`, `src/components/events/`). The current month comes from `useLocalQuery` and earlier ones from `useEventMonths`, 3 months at a time up to 12. Posting, editing and tags need `events.post`; writes refetch only the current month's key, the one announcements and tags are read from |
 | `employee/[id]`, `employee/new`, `org-chart` | Profile, add employee, chart |
 | `organization`, `organization-settings`, `structure`, `account` | Members, settings, departments and designations, own account |
 

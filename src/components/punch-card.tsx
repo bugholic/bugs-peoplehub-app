@@ -66,18 +66,16 @@ export function PunchCard({
   const detected = useAppLocation();
   const openSince = day?.openSince ?? null;
   const onTheClock = Boolean(openSince);
-  const locationLine =
+  const locationNote =
     detected.status === 'locating'
-      ? 'Checking your location…'
+      ? 'Checking your location�?�'
       : detected.status === 'denied'
         ? 'Location permission is off, so office or remote cannot be detected.'
         : detected.status === 'unavailable'
           ? "Couldn't detect your location."
-          : detected.workMode === 'OFFICE'
-            ? `At ${detected.office?.name ?? 'the office'} · office`
-            : detected.workMode === 'REMOTE'
-              ? 'Outside office · remote'
-              : null;
+          : null;
+  // Show the live geofence result as soon as it is known, before any punch is sent.
+  const workMode = detected.status === 'ready' && detected.workMode ? detected.workMode : (day?.workMode ?? null);
   // Kept in state (not read during render), or the React Compiler would memoize the timer.
   const [now, setNow] = useState(() => Date.now());
 
@@ -92,7 +90,6 @@ export function PunchCard({
   const workedSeconds = (day?.workedMinutes ?? 0) * 60 + openSeconds;
   const workdaySeconds = (shift?.minutes || DEFAULT_WORKDAY_MINUTES) * 60;
   const progress = Math.min(1, workedSeconds / workdaySeconds);
-  const late = day?.lateMinutes ?? 0;
 
   const tone = !onTheClock
     ? { fill: `${colors.brand}1a`, line: `${colors.brand}66`, text: colors.brand }
@@ -117,29 +114,37 @@ export function PunchCard({
             {onTheClock ? 'On the clock' : checkedOut ? 'Day closed' : 'Not checked in'}
           </Text>
         </View>
-        {day?.workMode ? (
-          <View style={[styles.pill, { borderColor: 'transparent', backgroundColor: `${colors.ink}1a` }]}>
-            <Icon source="map-marker-outline" size={13} color={colors.ink2} />
-            <Text variant="labelSmall" style={{ color: colors.ink2 }}>
-              {WORK_MODE_LABEL[day.workMode]}
+        {workMode ? (
+          <View
+            style={[
+              styles.pill,
+              {
+                borderColor: workMode === 'OFFICE' ? `${EMERALD}66` : 'transparent',
+                backgroundColor: workMode === 'OFFICE' ? `${EMERALD}1f` : `${colors.ink}1a`,
+              },
+            ]}
+          >
+            <Icon
+              source={workMode === 'OFFICE' ? 'office-building-marker-outline' : 'map-marker-outline'}
+              size={13}
+              color={workMode === 'OFFICE' ? EMERALD : colors.ink2}
+            />
+            <Text variant="labelSmall" style={{ color: workMode === 'OFFICE' ? EMERALD : colors.ink2 }}>
+              {WORK_MODE_LABEL[workMode]}
             </Text>
           </View>
         ) : null}
       </View>
 
-      {locationLine ? (
+      {locationNote ? (
         <View style={styles.locationRow}>
-          <Icon
-            source={detected.workMode === 'OFFICE' ? 'office-building-marker-outline' : 'map-marker-outline'}
-            size={15}
-            color={colors.ink3}
-          />
+          <Icon source="map-marker-outline" size={15} color={colors.ink3} />
           <Text
             variant="labelSmall"
             accessibilityLiveRegion="polite"
             style={{ color: colors.ink3, flex: 1 }}
           >
-            {locationLine}
+            {locationNote}
           </Text>
         </View>
       ) : null}
@@ -154,12 +159,6 @@ export function PunchCard({
         {day?.checkIn ? `In ${formatTime(day.checkIn)}` : 'No punch yet'}
         {day?.checkOut ? `  ·  Out ${formatTime(day.checkOut)}` : ''}
       </Text>
-      {late > 0 ? (
-        <Text variant="labelMedium" style={{ color: colors.warn, marginTop: 4 }}>
-          Checked in {late < 60 ? `${late} min` : formatMinutes(late)} late
-        </Text>
-      ) : null}
-
       <View style={{ marginTop: spacing.md, gap: 6 }}>
         <View style={[styles.track, { backgroundColor: `${colors.ink}1a` }]}>
           <View style={[styles.fill, { backgroundColor: `${colors.ink}8c`, width: `${progress * 100}%` }]} />

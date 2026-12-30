@@ -1,6 +1,27 @@
-# PeoplesHub mobile: decisions
+# PeopleHub mobile: decisions
 
 Append-only. To reverse a decision, add a new entry that supersedes it. Decisions that also bind the server are in `../peoplehub/docs/DEVLOG.md` §2.
+
+## 2026-12-30: The Events tab is one feed, like the web
+
+- **Context:** the owner wants Events to read like social media posts, without groups (web D-71).
+- **Decision:** merge birthdays, work anniversaries and announcements with `buildEventFeed()`, newest first. Celebrations appear on the day. Earlier months are read through `useEventMonths`, and writes invalidate only the current month's key.
+- **Alternatives:** sharing the web's file (the repos have no shared package); invalidating `/api/events` as before (refetches every cached month, up to 12 requests per edit).
+- **Tradeoffs:** no list of upcoming birthdays; the feed logic exists in both repos and is tested only in the web one; earlier months need a connection the first time.
+
+## 2026-12-30: People moves into More and Events gets a bottom tab
+
+- **Context:** the owner wanted Events on the phone and Team directly under the punch card; the existing five-tab bar had no room without hiding a tab.
+- **Decision:** replace the People tab with an Events tab, hide `(tabs)/people.tsx` with `href: null` while keeping the `/people` route, and add a People row in More that navigates to `/people`. Team is rendered directly below `PunchCard` and merges `manager` from `GET /api/attendance/reports` (deduped by id). `PunchCard` shows the live geofence result with a green Office chip and drops the late-check-in/duplicate-location lines.
+- **Alternatives:** a sixth tab (too crowded), moving Events under More (the owner asked for a tab), removing `/people` (breaks deep links and notifications), showing only persisted `today.workMode` (stale until the next punch).
+- **Tradeoffs:** People is one extra tap away; the live chip can disagree with the next punch if the phone moves, and the server still decides recorded punches. Existing links to `/employees` map to `/people`.
+
+## 2026-12-30: Brand and release assets use PeopleHub
+
+- **Context:** the product name was spelled "PeoplesHub" in the app, Android project and release workflow.
+- **Decision:** rename to "PeopleHub"; release assets are `peoplehub.apk` and `peoplehub-<version>.apk`, and downloaded updates are cached as `peoplehub-<versionCode>.apk`.
+- **Alternatives:** keep the old APK filename so old links keep working (the GitHub release URL lives in `version.json`, so existing installs pick up the new name from the next release).
+- **Tradeoffs:** links pointing directly at `releases/latest/download/peopleshub.apk` break on the next release; `version.json` from earlier releases still points at the old name.
 
 ## 2026-12-24: Better Auth replaces Clerk
 

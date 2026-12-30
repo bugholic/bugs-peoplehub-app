@@ -57,7 +57,7 @@ export default function HomeScreen() {
     enabled: Boolean(employeeId) && hasTeam,
   });
   const reports = useLocalQuery<ReportsStatus>('/api/attendance/reports', {
-    enabled: Boolean(employeeId) && hasTeam && Boolean(employee?.directReports),
+    enabled: Boolean(employeeId) && hasTeam,
   });
 
   const [punching, setPunching] = useState(false);
@@ -97,13 +97,26 @@ export default function HomeScreen() {
   );
 
   const team = useMemo(() => {
+    const merge = (...lists: PresenceMember[][]) =>
+      lists.flat().filter((member, index, all) => all.findIndex((m) => m.id === member.id) === index);
+    const manager = reports.data?.manager ? [reports.data.manager] : [];
     const mine = reports.data?.members ?? [];
-    if (mine.length > 0) return { members: mine, title: 'My team', subtitle: 'Your direct reports, right now' };
+    if (mine.length > 0) {
+      return {
+        members: merge(mine, manager),
+        title: 'My team',
+        subtitle: manager.length ? 'Your direct reports and manager, right now' : 'Your direct reports, right now',
+      };
+    }
     const dept = department.data;
     return {
-      members: dept?.members ?? [],
+      members: merge(dept?.members ?? [], manager),
       title: dept?.department?.name ?? 'Your team',
-      subtitle: 'Your department, right now',
+      subtitle: manager.length
+        ? dept?.department
+          ? 'Your department and manager, right now'
+          : 'Your reporting manager, right now'
+        : 'Your department, right now',
     };
   }, [reports.data, department.data]);
 
@@ -176,7 +189,7 @@ export default function HomeScreen() {
   return (
     <HeroSheetScreen
       bannerUrl={organization?.bannerUrl}
-      company={organization?.name ?? 'PeoplesHub'}
+      company={organization?.name ?? 'PeopleHub'}
       greeting={greeting()}
       title={`Hi, ${first}`}
       subtitle={
@@ -205,7 +218,7 @@ export default function HomeScreen() {
             holidays.refresh();
           }
           if (hasTeam) department.refresh();
-          if (hasTeam && employee?.directReports) reports.refresh();
+          if (hasTeam) reports.refresh();
           calendar.refresh();
           syncEngine.fetchResource(POLICIES_KEY).catch(() => undefined);
         }
@@ -219,7 +232,7 @@ export default function HomeScreen() {
             No employee record yet
           </Text>
           <Text variant="bodySmall" style={{ color: colors.ink2, marginTop: 4 }}>
-            Your account is signed in, but PeoplesHub could not match it to an employee. Ask an admin to add your email to
+            Your account is signed in, but PeopleHub could not match it to an employee. Ask an admin to add your email to
             the directory, then pull to refresh.
           </Text>
         </Card>
@@ -237,6 +250,16 @@ export default function HomeScreen() {
               onSyncNow={sync.syncNow}
               onDismissFailed={sync.dismissFailed}
             />
+          ) : null}
+          {hasTeam ? (
+            <>
+              <SectionTitle
+                action={has('org_chart') ? <SectionLink label="View all" onPress={() => router.push('/org-chart')} /> : undefined}
+              >
+                {team.title}
+              </SectionTitle>
+              <TeamCard title={team.title} subtitle={team.subtitle} members={team.members} loading={department.loading} />
+            </>
           ) : null}
           <SyncStatus style={{ marginTop: spacing.md }} />
           <UpdateCard style={{ marginTop: spacing.md }} />
@@ -274,17 +297,6 @@ export default function HomeScreen() {
               ) : (
                 <Notice>{errorMessage(attendance.error)}</Notice>
               )}
-            </>
-          ) : null}
-
-          {hasTeam ? (
-            <>
-              <SectionTitle
-                action={has('org_chart') ? <SectionLink label="View all" onPress={() => router.push('/org-chart')} /> : undefined}
-              >
-                {team.title}
-              </SectionTitle>
-              <TeamCard title={team.title} subtitle={team.subtitle} members={team.members} loading={department.loading} />
             </>
           ) : null}
 

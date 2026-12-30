@@ -106,7 +106,7 @@ const AttendanceWidgetLayout = (props: AttendanceWidgetProps, environment: Widge
 /** The name must match `widgets[].name` of the expo-widgets plugin in app.json. */
 const AttendanceWidget = createWidget<AttendanceWidgetProps>('AttendanceWidget', AttendanceWidgetLayout, {
   state: 'signedOut',
-  title: 'PeoplesHub',
+  title: 'PeopleHub',
   detail: 'Open the app to sign in',
   action: null,
   url: 'peoplehub://',

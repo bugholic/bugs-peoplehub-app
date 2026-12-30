@@ -25,6 +25,7 @@ export function appRoute(link: string | null): Href | null {
   const employee = /^\/employees\/([^/]+)$/.exec(path);
   if (employee && employee[1] !== 'new') return { pathname: '/employee/[id]', params: { id: employee[1] } };
   if (path === '/employees') return '/people';
+  if (path === '/events') return '/events';
   if (path === '/org-chart') return '/org-chart';
   if (path === '/dashboard') return '/';
   return null;

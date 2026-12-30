@@ -116,6 +116,12 @@ export default function MoreScreen() {
   // Same permission and plan checks as the web sidebar (peoplehub/src/components/nav-sidebar.tsx).
   const workspace = visible([
     { icon: 'bell-outline', title: 'Notifications', subtitle: 'Requests, decisions and reminders', href: '/notifications' },
+    has('employees') && {
+      icon: 'account-group-outline',
+      title: 'People',
+      subtitle: 'Employee directory and profiles',
+      href: '/people',
+    },
     has('org_chart') && {
       icon: 'sitemap-outline',
       title: 'Organization Chart',
@@ -267,7 +273,7 @@ export default function MoreScreen() {
       <Card>
         <BugholicBadge width={120} style={{ marginBottom: spacing.md, borderWidth: 1, borderColor: colors.line }} />
         <Text variant="bodySmall" style={{ color: colors.ink2, textAlign: 'center' }}>
-          PeoplesHub · v{Constants.expoConfig?.version ?? '—'}
+          PeopleHub · v{Constants.expoConfig?.version ?? '—'}
         </Text>
         <Text variant="labelSmall" style={{ color: colors.ink3, marginTop: 4 }}>
           API: {API_URL}

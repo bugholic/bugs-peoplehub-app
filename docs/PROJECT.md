@@ -1,4 +1,4 @@
-# PeoplesHub mobile: project
+# PeopleHub mobile: project
 
 Expo (SDK 58, React Native 0.88) client for the PeopleHub HRMS in `../peoplehub`. Same `/api/*` routes, no separate backend. Setup, run and APK build commands: [`../README.md`](../README.md); releases: [`../RELEASING.md`](../RELEASING.md).
 
@@ -23,7 +23,7 @@ Every release must be signed with the same key, or phones refuse the update (`IN
 | CI copy | GitHub Actions secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` (can't be read back) |
 | Certificate SHA-256 | `DA:5A:4C:87:68:16:42:A8:39:99:78:E6:A5:2C:1C:AC:39:15:86:D7:EF:3D:DB:77:D6:6E:D7:82:C5:D9:32:74` |
 
-- **Never commit the keystore or its passwords.** Anyone with them can sign an update that phones accept as PeoplesHub.
+- **Never commit the keystore or its passwords.** Anyone with them can sign an update that phones accept as PeopleHub.
 - **Back up the whole folder** to a password manager or encrypted drive. To restore, put it back at the same path; `npm run build:apk` finds it.
 - **Check an APK:** `apksigner verify --print-certs <apk>` must show the SHA-256 above.
 - 1.0.6 (2026-12-24) is signed with it. The build that was on the owner's phone before it was not.
@@ -33,11 +33,12 @@ Every release must be signed with the same key, or phones refuse the update (`IN
 | Area | What the app does | Left on the web |
 |---|---|---|
 | Sign-in | Google, email + password, password reset link, organization picker, accept invitation, account screen (change password, sign out other devices) | Sign-up form, creating an organization |
-| Home | Check in/out with desk scene, quick actions, stats, team presence, calendar, balances, holidays, policies (open PDF) | Publishing policies |
+| Home | Check in/out with desk scene and live green Office chip, quick actions, stats, team presence (direct manager included) directly below the punch card, calendar, balances, holidays, policies (open PDF) | Publishing policies |
+| Events | Bottom tab: one feed of birthdays, work anniversaries and announcements, newest first; posting, editing, deleting and tag management for `events.post` holders | |
 | Home screen widget (Android) | Today's status with a check-in / check-out button that punches without opening the app; it opens the app only when location isn't available or Developer options are on | |
 | Attendance | Month and day view with late/early/OT/auto-closed/edited marks, corrections, remote work, team report, shifts, office locations | CSV import, editing records |
 | Leave | Balances, apply (single and combined), requests, approvals, return early, revoke, leave types, holidays | |
-| People | Directory, profile sections, inline edits, balances and adjustments, add employee, organization chart | |
+| People | Directory (opened from More; no longer a bottom tab), profile sections, inline edits, balances and adjustments, add employee, organization chart | |
 | Updates (Android) | Checks for a new version on start and every 30 minutes on return; Home and More show the download button; blocks the app below the server's minimum version | |
 | Push | Notifications on the phone, tap opens the screen; on/off under More → Phone notifications | |
 | More | Notifications, members and invitations, organization settings, departments and designations, sync status | Roles editor, email delivery, MCP |
@@ -50,6 +51,9 @@ Screens and actions are gated by permission (`can()`) and plan module (`has()`),
 
 ## Changelog
 
+- 2026-12-30: The Events tab is a single social-style feed like the web, instead of sections by type with a month switcher. Posts are edited in place and tags are managed in a dialog.
+- 2026-12-30: Added the Events tab (birthdays, work anniversaries, tagged announcements and tag manager for `events.post`); hid the People tab and moved its entry to More; Home now shows Team directly below the punch card with the direct manager merged in; the punch card shows the live geofence mode with a green Office chip and dropped the late/duplicate location lines; `/api/events` joins sync warmup. Needs a new app build.
+- 2026-12-30: Renamed the app, Android project, widget text and release assets from PeoplesHub to PeopleHub. New releases publish `peoplehub.apk`; updates downloaded before this change are kept as `peoplehub-<versionCode>.apk`.
 - 2026-12-29: Published 1.0.11 (`android-v1.0.11` on `bugholic/bugs-peoplehub`): EAS build `3622eba8`, all four CPU types, released by hand like 1.0.10. Installed apps from 1.0.7 are offered it; it is not forced.
 - 2026-12-29: On every app open and foreground resume the app fetches the phone's location, matches it against the cached office geofences and shows "At <office> · office" or "Outside office · remote" on the punch card. `GET /api/locations` is now pre-cached on sign-in. The server still decides office vs remote from the coordinates sent with each punch.
 - 2026-12-29: Published 1.0.10, the first public release (`android-v1.0.10` on `bugholic/bugs-peoplehub`): the EAS APK with a hand-made `version.json`, uploaded with `gh release create`. It covers all four CPU types (126 MB); the GitHub workflow builds arm64 only.

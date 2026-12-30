@@ -97,7 +97,7 @@ export function CalendarCard({ calendar }: { calendar: AsyncState<CalendarFeed> 
                 Show your calendar here?
               </Text>
               <Text variant="bodySmall" style={{ color: colors.ink2, marginTop: 2 }}>
-                Optional. If you allow it, PeoplesHub reads your Google Calendar (read-only) to list your meetings for the
+                Optional. If you allow it, PeopleHub reads your Google Calendar (read-only) to list your meetings for the
                 next 7 days. Nothing is saved, and you can turn it off any time.
               </Text>
             </View>
@@ -117,7 +117,7 @@ export function CalendarCard({ calendar }: { calendar: AsyncState<CalendarFeed> 
         <View style={{ gap: spacing.sm }}>
           <Text variant="bodySmall" style={{ color: colors.ink2 }}>
             {feed.message ??
-              `PeoplesHub needs permission from Google to read your calendar${feed.accountEmail ? ` (${feed.accountEmail})` : ''}.`}
+              `PeopleHub needs permission from Google to read your calendar${feed.accountEmail ? ` (${feed.accountEmail})` : ''}.`}
           </Text>
           <Row gap={spacing.sm} style={{ justifyContent: 'flex-end' }}>
             <Button mode="contained" onPress={connect} loading={busy} disabled={busy}>

@@ -27,7 +27,7 @@ const APP_URL = 'peoplehub://';
 
 const SIGNED_OUT: AttendanceWidgetProps = {
   state: 'signedOut',
-  title: 'PeoplesHub',
+  title: 'PeopleHub',
   detail: 'Open the app to sign in',
   action: null,
   url: APP_URL,
@@ -108,7 +108,7 @@ async function buildProps(): Promise<AttendanceWidgetProps> {
 
   const unavailable = (detail: string): AttendanceWidgetProps => ({
     state: 'unavailable',
-    title: 'PeoplesHub',
+    title: 'PeopleHub',
     detail,
     action: null,
     url: APP_URL,

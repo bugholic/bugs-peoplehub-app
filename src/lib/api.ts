@@ -38,7 +38,7 @@ export function errorMessage(error: unknown): string {
   if (error instanceof Error) {
     // Global fetch is expo/fetch, whose network errors read "fetch failed: <native reason>".
     if (error.message.startsWith('fetch failed') || error.message === 'Network request failed') {
-      return "Can't reach PeoplesHub. Check your connection.";
+      return "Can't reach PeopleHub. Check your connection.";
     }
     return error.message;
   }
