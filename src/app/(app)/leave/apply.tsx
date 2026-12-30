@@ -25,6 +25,7 @@ import { errorMessage } from '@/lib/api';
 import { todayIso } from '@/lib/dates';
 import {
   MAX_PARTS,
+  MIN_PARTS,
   dayCount,
   estimateLeaveDays,
   estimatePreview,
@@ -43,6 +44,9 @@ const PREVIEW_TIMEOUT_MS = 8_000;
 /** The server's answer for one selection; `rejected` when it refused it (e.g. dates across two leave years). */
 type PreviewResult = { query: string; preview: LeavePreview | null; rejected: string | null };
 
+/** A type the days can be split across; `available` is undefined until a preview has loaded, null = unpaid. */
+type SplitType = { leaveTypeId: string; name: string; available?: number | null };
+
 export default function ApplyLeaveScreen() {
   const colors = useAppColors();
   const api = useOnlineApi();
@@ -57,13 +61,16 @@ export default function ApplyLeaveScreen() {
   const [fromDate, setFromDate] = useState(todayIso);
   const [lastDate, setToDate] = useState(todayIso);
   const [partChoice, setDayPart] = useState<DayPart>('FULL');
+  // Combined leave breakdown; null = a single-type request. Kept when the dates change.
+  const [parts, setParts] = useState<PartDraft[] | null>(null);
   const [reason, setReason] = useState('');
   const [saving, setSaving] = useState(false);
 
   const typeList = types.data?.items ?? [];
   const selectedType = typeList.find((type) => type.id === typeChoice) ?? typeList[0] ?? null;
   const leaveTypeId = selectedType?.id ?? null;
-  const dayPart = selectedType?.allowHalfDay ? partChoice : 'FULL';
+  // Combined leave is full days only.
+  const dayPart = selectedType?.allowHalfDay && !parts ? partChoice : 'FULL';
   // Half days are a single date, and the end never precedes the start.
   const toDate = dayPart !== 'FULL' || lastDate < fromDate ? fromDate : lastDate;
 
@@ -107,10 +114,9 @@ export default function ApplyLeaveScreen() {
       ? estimatePreview({ leaveTypeId, fromDate, toDate, dayPart }, balances.data.balances)
       : null);
 
-  // Combined leave breakdown, tied to the selection it was made for; null = a single-type request.
-  const [draft, setDraft] = useState<{ query: string | null; parts: PartDraft[] } | null>(null);
-  const parts = preview && !preview.covered && dayPart === 'FULL' && draft?.query === query ? draft.parts : null;
-  const setParts = (next: PartDraft[] | null) => setDraft(next && { query, parts: next });
+  const notCovered = Boolean(preview && !preview.covered && dayPart === 'FULL');
+  const splitTypes: SplitType[] =
+    preview?.balances ?? typeList.map((type) => ({ leaveTypeId: type.id, name: type.name }));
   // Offline the day count is a guess (holidays, week-offs), so a different total doesn't block sending.
   const mismatch = Boolean(parts && preview && !estimated && partsTotal(parts) !== preview.days);
 
@@ -196,12 +202,14 @@ export default function ApplyLeaveScreen() {
 
       <Card>
         <View style={{ gap: spacing.lg }}>
-          <SelectField
-            label="Leave type"
-            value={leaveTypeId}
-            options={typeList.map((type) => ({ value: type.id, label: type.name }))}
-            onChange={setTypeChoice}
-          />
+          {parts ? null : (
+            <SelectField
+              label="Leave type"
+              value={leaveTypeId}
+              options={typeList.map((type) => ({ value: type.id, label: type.name }))}
+              onChange={setTypeChoice}
+            />
+          )}
           <Row gap={spacing.md}>
             <View style={{ flex: 1 }}>
               <DateField label="From" value={fromDate} onChange={setFromDate} />
@@ -216,56 +224,73 @@ export default function ApplyLeaveScreen() {
               />
             </View>
           </Row>
-          <SelectField
-            label="Duration"
-            value={dayPart}
-            options={[
-              { value: 'FULL', label: 'Full day(s)' },
-              ...(selectedType?.allowHalfDay
-                ? [
-                    { value: 'FIRST_HALF', label: 'First half (single day)' },
-                    { value: 'SECOND_HALF', label: 'Second half (single day)' },
-                  ]
-                : []),
-            ]}
-            onChange={(value) => setDayPart(value as DayPart)}
-          />
+          {parts ? null : (
+            <SelectField
+              label="Duration"
+              value={dayPart}
+              options={[
+                { value: 'FULL', label: 'Full day(s)' },
+                ...(selectedType?.allowHalfDay
+                  ? [
+                      { value: 'FIRST_HALF', label: 'First half (single day)' },
+                      { value: 'SECOND_HALF', label: 'Second half (single day)' },
+                    ]
+                  : []),
+              ]}
+              onChange={(value) => setDayPart(value as DayPart)}
+            />
+          )}
 
           {current?.rejected ? <Notice kind="warning">{current.rejected}</Notice> : null}
           {preview ? (
             <Text variant="bodySmall" style={{ color: colors.ink3 }}>
               {estimated ? 'About ' : ''}
               {dayCount(preview.days)} of leave
-              {preview.available === null ? '' : ` · ${preview.available} available`}
+              {parts || preview.available === null ? '' : ` · ${preview.available} available`}
               {estimated ? '. You’re offline, so holidays aren’t counted yet.' : ''}
             </Text>
           ) : null}
 
-          {preview && !preview.covered && dayPart === 'FULL' ? (
-            <View style={[styles.combine, { backgroundColor: colors.warnSoft, borderColor: colors.warnLine }]}>
-              {parts ? (
-                <CombinedEditor
-                  parts={parts}
-                  preview={preview}
-                  mismatch={mismatch}
-                  onChange={setParts}
-                />
-              ) : (
-                <>
-                  <Text variant="bodyMedium" style={{ color: colors.warn }}>
-                    Not enough {selectedType?.name} for {dayCount(preview.days)}. Cover the rest with another leave type.
-                  </Text>
-                  {preview.balances.length > 1 && leaveTypeId ? (
-                    <Button
-                      mode="outlined"
-                      onPress={() => setParts(initialParts(preview, leaveTypeId))}
-                      style={{ alignSelf: 'flex-start', borderRadius: radius.md }}
-                    >
-                      Combine leave types
-                    </Button>
-                  ) : null}
-                </>
-              )}
+          {parts ? (
+            <View style={[styles.combine, { backgroundColor: colors.surface2, borderColor: colors.line }]}>
+              <CombinedEditor
+                parts={parts}
+                types={splitTypes}
+                preview={preview}
+                mismatch={mismatch}
+                onChange={setParts}
+              />
+            </View>
+          ) : leaveTypeId && typeList.length > 1 ? (
+            <View
+              style={[
+                styles.combine,
+                notCovered
+                  ? { backgroundColor: colors.warnSoft, borderColor: colors.warnLine }
+                  : { backgroundColor: colors.surface2, borderColor: colors.line },
+              ]}
+            >
+              <Text variant="bodyMedium" style={{ color: notCovered ? colors.warn : colors.ink3 }}>
+                {notCovered && preview
+                  ? `Not enough ${selectedType?.name} for ${dayCount(preview.days)}. Cover the rest with another leave type.`
+                  : 'Need more than one leave type? Split these dates in one request.'}
+              </Text>
+              <Button
+                mode="outlined"
+                icon="plus"
+                onPress={() =>
+                  setParts(
+                    initialParts(
+                      preview,
+                      leaveTypeId,
+                      typeList.map((type) => type.id),
+                    ),
+                  )
+                }
+                style={{ alignSelf: 'flex-start', borderRadius: radius.md }}
+              >
+                Combine leave types
+              </Button>
             </View>
           ) : null}
 
@@ -289,35 +314,40 @@ export default function ApplyLeaveScreen() {
   );
 }
 
+const splitTypeLabel = ({ name, available }: SplitType) =>
+  available === undefined ? name : available === null ? `${name} (unpaid)` : `${name} (${available} left)`;
+
 function CombinedEditor({
   parts,
+  types,
   preview,
   mismatch,
   onChange,
 }: {
   parts: PartDraft[];
-  preview: LeavePreview;
+  types: SplitType[];
+  preview: LeavePreview | null;
   mismatch: boolean;
   onChange: (parts: PartDraft[] | null) => void;
 }) {
   const colors = useAppColors();
-  const unused = preview.balances.filter((b) => !parts.some((part) => part.leaveTypeId === b.leaveTypeId));
-  const shortfall = preview.suggestion?.shortfall ?? 0;
+  const unused = types.filter((b) => !parts.some((part) => part.leaveTypeId === b.leaveTypeId));
+  const shortfall = preview?.suggestion?.shortfall ?? 0;
   const patch = (index: number, change: Partial<PartDraft>) =>
     onChange(parts.map((part, i) => (i === index ? { ...part, ...change } : part)));
 
   return (
     <>
       <Row style={{ justifyContent: 'space-between' }}>
-        <Text variant="titleSmall" style={{ color: colors.warn }}>
+        <Text variant="titleSmall" style={{ color: colors.ink }}>
           Combined leave
         </Text>
-        <Button mode="text" compact textColor={colors.warn} onPress={() => onChange(null)}>
+        <Button mode="text" compact onPress={() => onChange(null)}>
           Use one type
         </Button>
       </Row>
-      <Text variant="bodySmall" style={{ color: colors.warn }}>
-        Days are taken in this order from the start date. Your manager approves it as one request.
+      <Text variant="bodySmall" style={{ color: colors.ink3 }}>
+        Full days, taken in this order from the start date. Your manager approves it as one request.
       </Text>
       {parts.map((part, index) => (
         <Row key={part.leaveTypeId} gap={spacing.sm}>
@@ -325,12 +355,9 @@ function CombinedEditor({
             <SelectField
               label={`Leave type ${index + 1}`}
               value={part.leaveTypeId}
-              options={preview.balances
+              options={types
                 .filter((b) => b.leaveTypeId === part.leaveTypeId || unused.includes(b))
-                .map((b) => ({
-                  value: b.leaveTypeId,
-                  label: `${b.name} ${b.available === null ? '(unpaid)' : `(${b.available} left)`}`,
-                }))}
+                .map((b) => ({ value: b.leaveTypeId, label: splitTypeLabel(b) }))}
               onChange={(leaveTypeId) => patch(index, { leaveTypeId })}
             />
           </View>
@@ -342,7 +369,7 @@ function CombinedEditor({
             maxLength={3}
             style={{ width: 76 }}
           />
-          {parts.length > 2 ? (
+          {parts.length > MIN_PARTS ? (
             <IconButton
               icon="close"
               size={18}
@@ -366,11 +393,19 @@ function CombinedEditor({
         ) : (
           <View />
         )}
-        <Text variant="labelLarge" style={{ color: mismatch ? colors.bad : colors.warn }}>
-          {partsTotal(parts)} of {dayCount(preview.days)}
-        </Text>
+        {preview ? (
+          <Text variant="labelLarge" style={{ color: mismatch ? colors.bad : colors.ink }}>
+            {partsTotal(parts)} of {dayCount(preview.days)}
+          </Text>
+        ) : null}
       </Row>
-      {shortfall > 0 ? (
+      {preview && preview.days < parts.length ? (
+        <Text variant="bodySmall" style={{ color: colors.bad }}>
+          These dates have {dayCount(preview.days)} of leave. Pick at least {parts.length} working days to use{' '}
+          {parts.length} leave types.
+        </Text>
+      ) : null}
+      {preview && shortfall > 0 ? (
         <Text variant="bodySmall" style={{ color: colors.bad }}>
           Your balances cover {preview.days - shortfall} of {dayCount(preview.days)}. Shorten the dates or ask HR about
           unpaid leave.

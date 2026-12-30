@@ -6,6 +6,7 @@ import type { LeaveBalance, LeavePreview, LeaveRequest, LeaveType } from '@/lib/
 export type DayPart = LeaveRequest['dayPart'];
 export type LeavePart = { leaveTypeId: string; days: number };
 
+export const MIN_PARTS = 2;
 export const MAX_PARTS = 5;
 
 // ── applications (single requests and combined leave) ────────────────────────
@@ -163,18 +164,36 @@ export function estimatePreview(
 /** `days` is the raw text of the input. */
 export type PartDraft = { leaveTypeId: string; days: string };
 
-/** The server's suggested split; without one, the chosen type's whole days plus one other type. */
-export function initialParts(preview: LeavePreview, leaveTypeId: string): PartDraft[] {
-  if (preview.suggestion && preview.suggestion.parts.length > 1) {
-    return preview.suggestion.parts
-      .slice(0, MAX_PARTS)
-      .map((part) => ({ leaveTypeId: part.leaveTypeId, days: String(part.days) }));
+/**
+ * Rows the editor opens with, same as the web's src/lib/leave-parts.ts: the server's suggested split when the
+ * chosen type falls short, otherwise the chosen type for all but the last day and one other type for that day.
+ * Without a preview, or with under two working days, the second row's days are left blank.
+ */
+export function initialParts(
+  preview: LeavePreview | null,
+  leaveTypeId: string,
+  typeIds: readonly string[],
+): PartDraft[] {
+  const suggested = preview?.suggestion?.parts ?? [];
+  if (suggested.length >= MIN_PARTS) {
+    return suggested.slice(0, MAX_PARTS).map((part) => ({ leaveTypeId: part.leaveTypeId, days: String(part.days) }));
   }
-  const own = Math.max(0, Math.floor(preview.available ?? 0));
-  const other = preview.balances.find((b) => b.leaveTypeId !== leaveTypeId);
+
+  const balances: { leaveTypeId: string; available: number | null }[] =
+    preview?.balances ?? typeIds.map((id) => ({ leaveTypeId: id, available: null }));
+  const others = balances.filter((b) => b.leaveTypeId !== leaveTypeId);
+  // null = unpaid, so not limited by a balance.
+  const other = others.find((b) => b.available === null || b.available >= 1) ?? others[0];
+  const total = preview?.days ?? 0;
+  if (total < MIN_PARTS) {
+    return [{ leaveTypeId, days: '1' }, ...(other ? [{ leaveTypeId: other.leaveTypeId, days: '' }] : [])];
+  }
+
+  const available = balances.find((b) => b.leaveTypeId === leaveTypeId)?.available ?? Infinity;
+  const own = Math.max(0, Math.min(Math.floor(available), total - 1));
   return [
-    { leaveTypeId, days: String(own) },
-    ...(other ? [{ leaveTypeId: other.leaveTypeId, days: String(preview.days - own) }] : []),
+    { leaveTypeId, days: own ? String(own) : '' },
+    ...(other ? [{ leaveTypeId: other.leaveTypeId, days: String(total - own) }] : []),
   ];
 }
 
@@ -182,7 +201,7 @@ export const partsTotal = (parts: readonly PartDraft[]) => parts.reduce((sum, pa
 
 /** The API takes 2 to 5 types with at least one whole day each. */
 export const partsValid = (parts: readonly PartDraft[]) =>
-  parts.length >= 2 && parts.length <= MAX_PARTS && parts.every((part) => /^\d+$/.test(part.days) && Number(part.days) >= 1);
+  parts.length >= MIN_PARTS && parts.length <= MAX_PARTS && parts.every((part) => /^\d+$/.test(part.days) && Number(part.days) >= 1);
 
 // ── leave type admin ─────────────────────────────────────────────────────────
 

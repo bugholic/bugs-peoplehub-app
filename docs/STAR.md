@@ -2,6 +2,13 @@
 
 Append-only.
 
+## 2026-12-30: Combining leave types made an explicit choice
+
+- **Situation:** the phone offered "Combine leave types" only when a balance was short, and changing a date threw the split away.
+- **Task:** match the web, where combining is now always offered, and keep it working offline.
+- **Action:** replaced the draft tied to the preview query with plain `parts` state, and let the editor list types without a preview so it also opens offline.
+- **Result:** typecheck and lint are clean, and the web's 6 `initialParts` tests pass against the mobile copy. Not run on a device.
+
 ## 2026-12-30: One tag builds on EAS and publishes the release
 
 - **Situation:** Android releases were built on EAS and published by hand. The existing GitHub workflow built with Gradle, had no secrets configured and had never run.

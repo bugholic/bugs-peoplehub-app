@@ -2,6 +2,20 @@
 
 Append-only. To reverse a decision, add a new entry that supersedes it. Decisions that also bind the server are in `../peoplehub/docs/DEVLOG.md` §2.
 
+## 2026-12-30: JavaScript-only changes ship over the air
+
+- **Context:** every change, however small, needed a new APK of about 126 MB that each person had to install.
+- **Decision:** add `expo-updates` with the `fingerprint` runtime version, published only by the `ota` tag's workflow. The workflow refuses when the fingerprint differs from the released APK's, which the release workflows now write into `version.json`. The APK updater stays for native changes.
+- **Alternatives:** the `appVersion` policy (a native change without a version bump would reach APKs that can't run it); `eas update` by hand (from Windows, CRLF gives another fingerprint, and `--environment` makes it ignore `.env`); reloading as soon as an update is downloaded (could interrupt a punch).
+- **Tradeoffs:** two ways to release. An update runs only at the second cold start. Harmless edits such as a `package.json` script also change the fingerprint and need an APK. EAS Update has its own plan limits.
+
+## 2026-12-30: Combining leave types is always offered
+
+- **Context:** the button appeared only when the chosen type's balance was short, and changing a date discarded the split (web D-72).
+- **Decision:** show it whenever there are two or more leave types. `parts` is its own state instead of a draft tied to the preview query, and the type and duration fields are hidden while combining.
+- **Alternatives:** splitting again after every date change (overwrites the days already typed).
+- **Tradeoffs:** the days must be corrected by hand after a date change. `initialParts` exists in both repos and is tested only in the web one.
+
 ## 2026-12-30: The `release` tag ships an EAS build with an automatic version
 
 - **Context:** 1.0.10 and 1.0.11 were built on EAS and released by hand, with a hand-made `version.json`. The owner wants one tag to do it all.

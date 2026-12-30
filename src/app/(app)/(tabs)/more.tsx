@@ -1,5 +1,6 @@
-import Constants from 'expo-constants';
+import * as Application from 'expo-application';
 import { router, type Href } from 'expo-router';
+import * as Updates from 'expo-updates';
 import { useState } from 'react';
 import { Alert, Linking, View } from 'react-native';
 import { Button, Text } from 'react-native-paper';
@@ -20,6 +21,9 @@ import { authClient, authErrorMessage, signOut } from '@/lib/auth-client';
 import { syncEngine } from '@/lib/sync/engine';
 import { useAppColors, spacing } from '@/theme';
 import { useToast } from '@/components/toast';
+
+/** Start of the over-the-air update's id; null when running the code that came in the APK. */
+const otaUpdate = Updates.isEmbeddedLaunch ? null : (Updates.updateId?.slice(0, 8) ?? null);
 
 type MenuItem = { icon: string; title: string; subtitle: string; href: Href };
 
@@ -273,7 +277,8 @@ export default function MoreScreen() {
       <Card>
         <BugholicBadge width={120} style={{ marginBottom: spacing.md, borderWidth: 1, borderColor: colors.line }} />
         <Text variant="bodySmall" style={{ color: colors.ink2, textAlign: 'center' }}>
-          PeopleHub · v{Constants.expoConfig?.version ?? '—'}
+          PeopleHub · v{Application.nativeApplicationVersion ?? '—'}
+          {otaUpdate ? ` · update ${otaUpdate}` : ''}
         </Text>
         <Text variant="labelSmall" style={{ color: colors.ink3, marginTop: 4 }}>
           API: {API_URL}

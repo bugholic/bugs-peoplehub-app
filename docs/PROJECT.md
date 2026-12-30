@@ -39,7 +39,7 @@ Every release must be signed with the same key, or phones refuse the update (`IN
 | Attendance | Month and day view with late/early/OT/auto-closed/edited marks, corrections, remote work, team report, shifts, office locations | CSV import, editing records |
 | Leave | Balances, apply (single and combined), requests, approvals, return early, revoke, leave types, holidays | |
 | People | Directory (opened from More; no longer a bottom tab), profile sections, inline edits, balances and adjustments, add employee, organization chart | |
-| Updates (Android) | Checks for a new version on start and every 30 minutes on return; Home and More show the download button; blocks the app below the server's minimum version | |
+| Updates (Android) | Checks for a new version on start and every 30 minutes on return; Home and More show the download button; blocks the app below the server's minimum version. JavaScript-only changes arrive over the air | |
 | Push | Notifications on the phone, tap opens the screen; on/off under More → Phone notifications | |
 | More | Notifications, members and invitations, organization settings, departments and designations, sync status | Roles editor, email delivery, MCP |
 
@@ -51,6 +51,8 @@ Screens and actions are gated by permission (`can()`) and plan module (`has()`),
 
 ## Changelog
 
+- 2026-12-30: Over-the-air updates with `expo-updates`: the `ota` tag publishes JavaScript-only changes (`.github/workflows/ota-update.yml`). They reach APKs released after 1.0.12. More → About shows the running update.
+- 2026-12-30: "Combine leave types" is always on the leave form, not only when a balance is short, and the split is kept when the dates change.
 - 2026-12-30: Pushing the `release` tag raises the version, builds on EAS and publishes the GitHub release (`.github/workflows/release-eas.yml`, `scripts/next-version.js`). Needs the `EXPO_TOKEN` and `RELEASES_TOKEN` secrets; no release has been made with it yet.
 - 2026-12-30: The Events tab is a single social-style feed like the web, instead of sections by type with a month switcher. Posts are edited in place and tags are managed in a dialog.
 - 2026-12-30: Added the Events tab (birthdays, work anniversaries, tagged announcements and tag manager for `events.post`); hid the People tab and moved its entry to More; Home now shows Team directly below the punch card with the direct manager merged in; the punch card shows the live geofence mode with a green Office chip and dropped the late/duplicate location lines; `/api/events` joins sync warmup. Needs a new app build.

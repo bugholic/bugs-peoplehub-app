@@ -47,6 +47,14 @@
 - The release data is `version.json`, written by the release workflow from the built APK.
 - Release flow: `release` tag → `.github/workflows/release-eas.yml` → `scripts/next-version.js` (version from the last `android-v*` release) → EAS build (`production`) → certificate and version check → GitHub Release on `bugholic/bugs-peoplehub` → version commit to `app.json`. `release-android.yml` (`vX.Y.Z` tags) is the Gradle fallback without EAS.
 
+## Over-the-air updates
+
+- `expo-updates` with EAS Update; config is `updates` and `runtimeVersion` in `app.json`. The default behaviour is used: check on a cold start, download in the background, run it on the next cold start. Nothing calls `reloadAsync()`, so an update never interrupts a punch or an open form.
+- `runtimeVersion` is the `fingerprint` policy: a hash of native packages, `plugins/`, `modules/*/android`, native config and `package.json` scripts, stored in the APK as `assets/fingerprint`. The app version isn't part of it, so one update serves every APK with the same native code.
+- Channel: `eas.json` sets it per build profile. `updates.requestHeaders` in `app.json` is the default (`production`) for Gradle builds; the EAS builder overrides it.
+- Flow: `ota` tag → `.github/workflows/ota-update.yml` → compares the fingerprint with `runtimeVersion` in the latest release's `version.json` → typecheck → `expo export` → `eas update --skip-bundler`.
+- More → About shows the APK's version (`expo-application`) and the running update's id. `Constants.expoConfig` describes the update, not the APK.
+
 ## Push notifications
 
 - `src/lib/push.ts`: handler, Android channel `default` (content hidden on a locked screen that hides sensitive content), Expo push token → `POST /api/me/push-devices`.

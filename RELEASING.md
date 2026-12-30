@@ -28,6 +28,35 @@ Commit and push your branch, then:
 If a run fails before step 4, nothing was published or committed: fix it and push the tag again, and the same version is used.
 It needs the secrets `EXPO_TOKEN` and `RELEASES_TOKEN` (see "One-time setup").
 
+## Over-the-air updates
+
+A JavaScript-only change can reach installed apps without a new APK. Commit and push, then:
+
+    git tag -f ota
+    git push -f origin ota
+
+`.github/workflows/ota-update.yml` checks that the released APK can run the code, exports the bundle and publishes it to
+the `production` channel on EAS Update. Phones download it in the background the next time the app starts, and run it the
+time after that. More → About shows `v1.0.13 · update 1a2b3c4d` once an update is running.
+
+| Change | Tag |
+|---|---|
+| Screens, logic, styles, text, images used from `src` | `ota` |
+| Native packages, Expo SDK, permissions, `app.json`, `plugins/`, `modules/`, the app icon, `scripts` in `package.json` | `release` |
+
+If the workflow stops with "Native code or config changed", push the `release` tag instead: the list above changes the
+fingerprint (`runtimeVersion`), and phones ignore an update whose fingerprint isn't their APK's.
+
+- **Only APKs built after 2026-12-30 take updates.** 1.0.12 and older don't contain `expo-updates`.
+- **Publish with the tag, never with `eas update` on a Windows checkout.** CRLF line endings change the fingerprint, so the
+  update matches no phone. And with `--environment`, `eas update` ignores `.env`, so the app would lose its API URL.
+- **Deploy the web app first** when the update needs new API routes, as for a release.
+- **Undo:** `npx eas-cli@latest update:rollback`. The older code then opens the newer code's local database, so never
+  ship a `SCHEMA_VERSION` change (`src/lib/local-db.ts`) that the previous version can't read.
+- An update that crashes on start is dropped by the phone, which goes back to the last working code.
+
+It needs the secret `EXPO_TOKEN` (see "One-time setup").
+
 ## Building on GitHub instead of EAS
 
 `release-android.yml` builds with Gradle on the GitHub runner (arm64 only) when a `vX.Y.Z` tag is pushed. Use it if EAS
@@ -64,7 +93,7 @@ Certificate SHA-256: `DA:5A:4C:87:68:16:42:A8:39:99:78:E6:A5:2C:1C:AC:39:15:86:D
 
 ## In-app updates
 
-Both workflows also publish `version.json` (version, tag URL of the APK, SHA-256, size). The web app serves it at `GET /api/mobile/version`, cached for 5 minutes, and installed apps (1.0.7 and later) offer the update. Nothing else to do per release.
+Both workflows also publish `version.json` (version, tag URL of the APK, SHA-256, size, `runtimeVersion`). The web app serves it at `GET /api/mobile/version`, cached for 5 minutes, and installed apps (1.0.7 and later) offer the update. Nothing else to do per release.
 
 What people see the first time: Android asks them to allow installs from PeopleHub, then they tap Update again (the download is kept). Google Play Protect may offer to scan an app it doesn't know; "More details" → "Install without scanning" also continues.
 

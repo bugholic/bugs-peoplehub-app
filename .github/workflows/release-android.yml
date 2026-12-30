@@ -117,10 +117,13 @@ jobs:
           badging=$("$aapt2" dump badging peoplehub.apk | head -1)
           code=$(sed -E "s/.*versionCode='([0-9]+)'.*/\1/" <<< "$badging")
           name=$(sed -E "s/.*versionName='([^']+)'.*/\1/" <<< "$badging")
+          # Compared by ota-update.yml before it publishes an update for this APK.
+          runtime=$(unzip -p peoplehub.apk assets/fingerprint) || echo "::warning::No runtime version in the APK: over-the-air updates won't work for it"
           jq -n --arg name "$name" --argjson code "$code" \
             --arg url "https://github.com/$RELEASE_REPO/releases/download/$TAG/peoplehub.apk" \
             --arg sha "$(sha256sum peoplehub.apk | cut -d' ' -f1)" --argjson size "$(stat -c %s peoplehub.apk)" \
-            '{versionName: $name, versionCode: $code, apkUrl: $url, sha256: $sha, size: $size}' | tee version.json
+            --arg runtime "$runtime" \
+            '{versionName: $name, versionCode: $code, apkUrl: $url, sha256: $sha, size: $size, runtimeVersion: $runtime}' | tee version.json
 
       - uses: actions/upload-artifact@v4
         with:

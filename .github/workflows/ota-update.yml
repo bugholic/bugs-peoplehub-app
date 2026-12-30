@@ -1,0 +1,77 @@
+# Push the `ota` tag to send a JavaScript-only change to installed apps, without a new APK:
+#
+#   git tag -f ota && git push -f origin ota
+#
+# It refuses to publish when native code changed since the released APK; that needs the `release` tag instead.
+# Always publish from here, not from a Windows checkout: CRLF line endings change the fingerprint, so the update
+# would match no installed app. Details: RELEASING.md, "Over-the-air updates".
+#
+# Repository secret: EXPO_TOKEN (the same as release-eas.yml).
+
+name: OTA update
+
+on:
+  push:
+    tags: ['ota']
+
+permissions:
+  contents: read
+
+# Shared with the release workflows, so an update never goes out while an APK is being released.
+concurrency:
+  group: release-android
+  cancel-in-progress: false
+
+env:
+  RELEASE_REPO: bugholic/bugs-peoplehub
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check secrets
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          [ -n "$EXPO_TOKEN" ] || { echo "::error::EXPO_TOKEN secret is missing"; exit 1; }
+
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+
+      - uses: expo/expo-github-action@v9
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+
+      - run: npm ci
+
+      # Phones only take an update whose runtime version equals their APK's, and ignore any other without an error.
+      - name: Check that the released APK can run this update
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/version.json" \
+            "https://github.com/$RELEASE_REPO/releases/latest/download/version.json"
+          released=$(jq -r '.runtimeVersion // empty' "$RUNNER_TEMP/version.json")
+          current=$(npx expo-updates runtimeversion:resolve --platform android | jq -er .runtimeVersion)
+          echo "Released APK $(jq -r .versionName "$RUNNER_TEMP/version.json"): ${released:-none}, this commit: $current"
+          [ -n "$released" ] || { echo "::error::The released APK can't take over-the-air updates. Push the release tag instead."; exit 1; }
+          [ "$released" = "$current" ] || { echo "::error::Native code or config changed since the released APK. Push the release tag instead."; exit 1; }
+
+      - run: npx tsc --noEmit
+
+      # Exported here, not by `eas update`: with --environment it ignores .env, and the app would lose its API URL.
+      - name: Export the bundle
+        run: |
+          npx expo export --platform android --output-dir dist
+          url=$(sed -nE 's/^EXPO_PUBLIC_API_URL=["'\'']?([^"'\'']+)["'\'']?\r?$/\1/p' .env)
+          [ -n "$url" ] || { echo "::error::EXPO_PUBLIC_API_URL is missing from .env"; exit 1; }
+          grep -raqF "$url" dist/_expo || { echo "::error::The bundle doesn't contain the API URL"; exit 1; }
+
+      - name: Publish
+        run: |
+          eas update --channel production --environment production --platform android \
+            --skip-bundler --input-dir dist --non-interactive --message "$(git log -1 --format=%s)"
